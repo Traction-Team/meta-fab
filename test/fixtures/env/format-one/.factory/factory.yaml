@@ -1,0 +1,8 @@
+format: 1
+name: example
+
+env:
+  harness:
+    values: [opencode]
+  workspace:
+    values: []
