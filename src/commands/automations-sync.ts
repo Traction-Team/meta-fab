@@ -96,7 +96,7 @@ async function runSync(context: CommandContext): Promise<CommandResult> {
 
   if (context.options["dry-run"] === true) return syncResult(plannedResult(plan), json);
 
-  const applied = await applyOrcaSync(plan.changes, run);
+  const applied = await applyOrcaSync(plan.changes, run, plan.repoRoot);
   return syncResult({ ...applied, unchanged: plan.unchanged, leftAlone: plan.leftAlone }, json);
 }
 

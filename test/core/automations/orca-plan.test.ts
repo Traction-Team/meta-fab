@@ -332,7 +332,7 @@ describe("planOrcaSync", () => {
 
     const first = await plan(repo, factory, [installed], null);
     expect(first.changes.map((change) => change.kind)).toEqual(["disable"]);
-    await applyOrcaSync(first.changes, async () => ({ exitCode: 0, stdout: "{}", stderr: "" }));
+    await applyOrcaSync(first.changes, async () => ({ exitCode: 0, stdout: "{}", stderr: "" }), "/repo");
 
     await rm(path.join(repo.root, ".factory", "automations", "intake"), {
       recursive: true,
@@ -668,7 +668,7 @@ describe("applyOrcaSync", () => {
       return { exitCode: 0, stdout: "{}", stderr: "" };
     };
 
-    const result = await applyOrcaSync(changes, run);
+    const result = await applyOrcaSync(changes, run, "/repo");
 
     expect(calls).toHaveLength(2);
     expect(result.created).toEqual(["intake"]);
@@ -689,19 +689,15 @@ describe("applyOrcaSync", () => {
 
     const json = await applyOrcaSync(
       [change],
-      answer(
-        JSON.stringify({
-          ok: false,
-          error: { code: "repo_not_found", message: "Add /repo with orca repo add first" },
-        }),
-      ),
+      answer(JSON.stringify({ code: "repo_not_found", message: "repo_not_found" })),
+      "/repo",
     );
     expect(json.failure).toEqual({
-      message: "Add /repo with orca repo add first",
-      fix: "Start Orca, then run the sync again",
+      message: "repo_not_found",
+      fix: "Run orca repo add --path /repo, then run the sync again",
     });
 
-    const raw = await applyOrcaSync([change], answer("Orca is not running\n"));
+    const raw = await applyOrcaSync([change], answer("Orca is not running\n"), "/repo");
     expect(raw.failure).toEqual({
       message: "Orca is not running",
       fix: "Start Orca, then run the sync again",

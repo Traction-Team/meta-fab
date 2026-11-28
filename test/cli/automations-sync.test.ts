@@ -236,7 +236,7 @@ describe("metafab automations sync orca", () => {
   );
 
   test.skipIf(process.platform === "win32")(
-    "shows Orca's own message when it refuses a create",
+    "names the main checkout to add when Orca refuses a create",
     async () => {
       const repo = await syncRepo();
       await installFakeOrca("repo_not_found");
@@ -252,7 +252,10 @@ describe("metafab automations sync orca", () => {
       ]);
 
       expect(result.code).toBe(ExitCode.Failed);
-      expect(result.stderr).toContain("is not registered with Orca");
+      expect(result.stderr).toContain("repo_not_found");
+      expect(result.stderr).toContain(
+        `fix: Run orca repo add --path ${await realpath(repo.root)}, then run the sync again`,
+      );
       expect(result.stderr).not.toContain("orca exited with code 1");
     },
   );

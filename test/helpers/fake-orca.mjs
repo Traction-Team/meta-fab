@@ -46,7 +46,8 @@ function save() {
 
 function fail(code, message) {
   save();
-  process.stdout.write(`${JSON.stringify(errorAnswer(code, message), null, 2)}\n`);
+  // Orca 1.4.272 writes an error as `{ code, message }` on stdout, with stderr empty.
+  process.stdout.write(`${JSON.stringify({ code, message }, null, 2)}\n`);
   process.exit(1);
 }
 
@@ -87,10 +88,7 @@ if (verb === "create") {
   const worktree = repo !== undefined;
 
   if (state.failCreate !== undefined) {
-    fail(
-      state.failCreate,
-      `The repository at ${path ?? ""} is not registered with Orca. Add it with: orca repo add ${path ?? ""}`,
-    );
+    fail(state.failCreate, state.failCreate);
   }
 
   const createdAt = Date.UTC(2026, 0, 1) + state.automations.length * 1000;
