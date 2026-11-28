@@ -11,25 +11,28 @@ This repository stores its software factory in `.factory/`. Metafab compiles tha
 
 - `.factory/factory.yaml` names the factory and lists the pipeline.
 - `.factory/AGENTS.md` holds standing instructions for every session.
-- `.factory/workflows/<name>/SKILL.md` is one step of the work.
+- `.factory/workflows/<name>/SKILL.md` is one step of the work, installed as a skill.
+- `.factory/workflows/<name>.md` and `.factory/workflows/<name>/workflow.md` are workflow files in format 3: one step that agents read in place and `build` never installs. `workflow.md` leaves room for supporting files beside it.
 - `.factory/skills/<name>/SKILL.md` is reusable project knowledge.
 - `.factory/templates/` and `.factory/scripts/` hold supporting files. They are used in place and are not installed.
 
-Every directory below `.factory/` that contains `SKILL.md` is a skill. Directories that start with a dot are ignored. Skill names must be unique across the factory, because installed skills share one flat namespace.
+Every directory below `.factory/` that contains `SKILL.md` is a skill, wherever it is. Only `SKILL.md` installs: a workflow file is read in `.factory/` and is never copied or rendered. Directories that start with a dot are ignored. Skill and workflow names must be unique across the factory, because installed skills share one flat namespace.
 
 ## Create workflows and skills
 
-Run `metafab create <path> --description "<when to use it>"`. The last path segment is the skill name. For example, `metafab create workflows/review-slice` creates a workflow and `metafab create review/security` creates a skill in the `review` group.
+Run `metafab create <path> --description "<when to use it>"`. The last path segment is the name. In a format 3 factory, `metafab create workflows/review-slice` writes the workflow file `.factory/workflows/review-slice.md`; add `--skill` to write `.factory/workflows/review-slice/SKILL.md`, which `build` installs. `metafab create review/security` creates a skill in the `review` group.
 
-The description is the discovery metadata agent tools use. Write it so a matching request finds the skill: say what it does and when to use it. Put supporting files beside `SKILL.md`.
+A workflow file needs `format: 3` in `.factory/factory.yaml` and Metafab 2.1. In a format 1 or 2 factory the file is not a workflow, and `check` warns that it needs format 3.
 
-Keep a workflow about one operation. Do not name a specific agent tool in a workflow: in a format 2 factory, put tool-specific commands in a `when` or `switch` block, or in a partial the workflow imports, so each agent reads only its own; in a format 1 factory, put them in a separate harness skill and refer to it.
+The description is how the work is found: agent tools match an installed skill's description to a request, and a workflow file's description says when to read it. Write it so a matching request finds the work: say what it does and when to use it. Put supporting files beside `SKILL.md`, or beside `workflow.md` in a workflow folder.
+
+Keep a workflow about one operation. Do not name a specific agent tool in a workflow: in a format 2 or later factory, put tool-specific commands in a `when` or `switch` block, or in a partial the workflow imports, so each agent reads only its own; in a format 1 factory, put them in a separate harness skill and refer to it.
 
 ## Write one factory for several environments
 
 When the people who use this factory work in different agent harnesses or workspace tools, one workflow otherwise says "in Amp do this, in Orca do that", and every agent reads every variant. Declare the difference as an environment instead: `build` compiles the factory for the selection, so each agent reads only its own steps.
 
-Declare the variables in `.factory/factory.yaml`, which needs `format: 2`:
+Declare the variables in `.factory/factory.yaml`, which needs format 2 or later:
 
 ```yaml
 format: 2

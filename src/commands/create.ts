@@ -46,7 +46,7 @@ async function askDescription(context: CommandContext): Promise<string> {
 export const createCommand: CommandDefinition = {
   name: "create",
   description: "Create a skill or workflow in the factory",
-  usage: "metafab create <path> [--description <text>]",
+  usage: "metafab create <path> [--description <text>] [--skill]",
   arguments: [
     {
       name: "path",
@@ -81,7 +81,9 @@ export const createCommand: CommandDefinition = {
       command: "create",
       exitCode: ExitCode.Ok,
       problems: [],
-      summary: `Created ${plan.file}\nRun metafab build to install the change.`,
+      summary: plan.workflow
+        ? `Created ${plan.file}\nAgents read it in place from .factory/.`
+        : `Created ${plan.file}\nRun metafab build to install the change.`,
       path: plan.file,
       name: plan.name,
       description,

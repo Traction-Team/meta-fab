@@ -538,7 +538,8 @@ describe("create workflows in format 3", () => {
 
     expect(result.code).toBe(0);
     expect(result.stdout).toContain(".factory/workflows/review-slice.md");
-    expect(result.stdout).toContain("Run metafab build to install the change.");
+    expect(result.stdout).toContain("Agents read it in place from .factory/.");
+    expect(result.stdout).not.toContain("Run metafab build to install the change.");
 
     expect(await readFile(created.path(".factory/workflows/review-slice.md"), "utf8")).toBe(
       `---\ndescription: Review a slice before it merges.\n---\n\n# Review slice\n`,
@@ -561,6 +562,7 @@ describe("create workflows in format 3", () => {
 
     expect(result.code).toBe(0);
     expect(result.stdout).toContain(".factory/workflows/review-slice/SKILL.md");
+    expect(result.stdout).toContain("Run metafab build to install the change.");
     expect(await pathExists(created.path(".factory/workflows/review-slice.md"))).toBe(false);
     expect(await readFile(created.path(".factory/workflows/review-slice/SKILL.md"), "utf8")).toBe(
       `---\nname: review-slice\ndescription: Review a slice.\n---\n\n# Review slice\n`,
