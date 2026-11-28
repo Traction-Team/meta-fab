@@ -89,17 +89,18 @@ function installedEntry(
 ): OrcaAutomation {
   return {
     id: `id-${name}`,
-    title: `automation: ${name}`,
+    name: `automation: ${name}`,
     prompt: `${stubMarker(name, FACTORY)}\n`,
     rrule: "0 8 * * 1,4",
     timezone: "Australia/Sydney",
     agentId: "opencode",
     enabled: true,
-    createdAt: "2026-01-01T00:00:00.000Z",
+    createdAt: 1767225600000,
     runContext: { path: repoRoot },
-    workspaceId: `worktree::${repoRoot}`,
+    workspaceMode: "new_per_run",
+    workspaceId: null,
     baseBranch: "origin/main",
-    launchSetup: true,
+    setupDecision: "run",
     reuseSession: false,
     ...overrides,
   };
@@ -124,7 +125,11 @@ async function plan(
 }
 
 function listRunner(automations: OrcaAutomation[]): OrcaRunner {
-  return async () => ({ exitCode: 0, stdout: JSON.stringify({ automations }), stderr: "" });
+  return async () => ({
+    exitCode: 0,
+    stdout: JSON.stringify({ id: "list", ok: true, result: { automations }, _meta: {} }),
+    stderr: "",
+  });
 }
 
 async function git(cwd: string, args: string[]): Promise<void> {
@@ -194,6 +199,22 @@ describe("planOrcaSync", () => {
     expect(planned.unchanged).toEqual(["intake"]);
   });
 
+  test("changes nothing for a main registration whose workspace names the main checkout", async () => {
+    const { repo, factory } = await factoryWith({ intake: { checkout: "main" } });
+    const desired = await desiredSet(factory, "orca", ACCOUNT, "main");
+
+    const planned = await plan(repo, factory, [
+      installedEntry("intake", repo.root, {
+        prompt: desired[0]!.stub,
+        workspaceMode: "existing",
+        workspaceId: `repo-1::${repo.root}`,
+      }),
+    ]);
+
+    expect(planned.changes).toEqual([]);
+    expect(planned.unchanged).toEqual(["intake"]);
+  });
+
   test("repairs a skipped setup and a reused session", async () => {
     const { repo, factory } = await factoryWith({ intake: {} });
     const desired = await desiredSet(factory, "orca", ACCOUNT, "main");
@@ -201,7 +222,7 @@ describe("planOrcaSync", () => {
     const planned = await plan(repo, factory, [
       installedEntry("intake", repo.root, {
         prompt: desired[0]!.stub,
-        launchSetup: false,
+        setupDecision: "skip",
         reuseSession: true,
       }),
     ]);
@@ -347,12 +368,12 @@ describe("planOrcaSync", () => {
       installedEntry("intake", repo.root, {
         id: "newer",
         prompt: desired[0]!.stub,
-        createdAt: "2026-02-01T00:00:00.000Z",
+        createdAt: 1769904000000,
       }),
       installedEntry("intake", repo.root, {
         id: "older",
         prompt: desired[0]!.stub,
-        createdAt: "2026-01-01T00:00:00.000Z",
+        createdAt: 1767225600000,
       }),
     ]);
 
@@ -454,7 +475,8 @@ describe("planOrcaSync", () => {
     const planned = await plan(repo, factory, [
       installedEntry("intake", repo.root, {
         prompt: desired[0]!.stub,
-        workspaceId: "main::/somewhere/else",
+        workspaceMode: "existing",
+        workspaceId: "repo-1::/somewhere/else",
       }),
     ]);
 
@@ -651,6 +673,36 @@ describe("applyOrcaSync", () => {
     expect(calls).toHaveLength(2);
     expect(result.created).toEqual(["intake"]);
     expect(result.failure).toEqual({
+      message: "Orca is not running",
+      fix: "Start Orca, then run the sync again",
+    });
+  });
+
+  test("shows Orca's own error from stdout when stderr is empty", async () => {
+    const change: OrcaChange = {
+      kind: "create",
+      name: "intake",
+      fields: [],
+      args: ["automations", "create", "--repo", "path:/repo"],
+    };
+    const answer = (stdout: string) => async () => ({ exitCode: 1, stdout, stderr: "" });
+
+    const json = await applyOrcaSync(
+      [change],
+      answer(
+        JSON.stringify({
+          ok: false,
+          error: { code: "repo_not_found", message: "Add /repo with orca repo add first" },
+        }),
+      ),
+    );
+    expect(json.failure).toEqual({
+      message: "Add /repo with orca repo add first",
+      fix: "Start Orca, then run the sync again",
+    });
+
+    const raw = await applyOrcaSync([change], answer("Orca is not running\n"));
+    expect(raw.failure).toEqual({
       message: "Orca is not running",
       fix: "Start Orca, then run the sync again",
     });

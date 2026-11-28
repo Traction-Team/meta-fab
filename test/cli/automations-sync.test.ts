@@ -16,17 +16,18 @@ import type { RunCliResult } from "../helpers/runCli.js";
 const ACCOUNT = "owner@example.com";
 const FACTORY_YAML = "format: 2\nname: sync-demo\n";
 
-function automationFile(cron: string): string {
-  return [
-    "---",
-    'owner: "*"',
+function automationFile(cron: string, checkout?: "main"): string {
+  const lines = ["---", 'owner: "*"'];
+  if (checkout !== undefined) lines.push(`checkout: ${checkout}`);
+  lines.push(
     "triggers:",
     `  - schedule: { cron: "${cron}", tz: Australia/Sydney }`,
     "---",
     "",
     "Triage the backlog.",
     "",
-  ].join("\n");
+  );
+  return lines.join("\n");
 }
 
 interface Call {
@@ -38,19 +39,22 @@ interface Call {
 interface State {
   automations: {
     id: string;
-    title: string;
+    name: string;
     prompt: string;
     rrule: string;
     timezone: string;
     agentId: string;
     enabled: boolean;
+    createdAt: number;
     runContext: { path: string };
-    workspaceId: string;
+    workspaceMode: string;
+    workspaceId: string | null;
     baseBranch?: string;
-    launchSetup: boolean;
+    setupDecision: string;
     reuseSession: boolean;
   }[];
   calls: Call[];
+  failCreate?: string;
 }
 
 interface FakeOrca {
@@ -85,11 +89,11 @@ afterEach(async () => {
   await Promise.all(repos.splice(0).map((repo) => repo.cleanup()));
 });
 
-async function syncRepo(cron = "0 8 * * 1,4"): Promise<TempRepo> {
+async function syncRepo(cron = "0 8 * * 1,4", checkout?: "main"): Promise<TempRepo> {
   const repo = await makeRepo(
     {
       ".factory/factory.yaml": FACTORY_YAML,
-      ".factory/automations/intake/automation.md": automationFile(cron),
+      ".factory/automations/intake/automation.md": automationFile(cron, checkout),
     },
     { git: true },
   );
@@ -104,7 +108,7 @@ async function syncRepo(cron = "0 8 * * 1,4"): Promise<TempRepo> {
   return repo;
 }
 
-async function installFakeOrca(): Promise<FakeOrca> {
+async function installFakeOrca(failCreate?: string): Promise<FakeOrca> {
   const dir = await mkdtemp(path.join(tmpdir(), "metafab-fake-orca-"));
   const bin = path.join(dir, "bin");
   await mkdir(bin);
@@ -114,7 +118,9 @@ async function installFakeOrca(): Promise<FakeOrca> {
   );
   await chmod(path.join(bin, "orca"), 0o755);
   const statePath = path.join(dir, "state.json");
-  await writeFile(statePath, JSON.stringify({ automations: [], calls: [] }));
+  const state: Record<string, unknown> = { automations: [], calls: [] };
+  if (failCreate !== undefined) state.failCreate = failCreate;
+  await writeFile(statePath, JSON.stringify(state));
 
   process.env.PATH = `${bin}${path.delimiter}${process.env.PATH ?? ""}`;
   process.env.FAKE_ORCA_STATE = statePath;
@@ -163,17 +169,19 @@ describe("metafab automations sync orca", () => {
       const created = await fake.read();
       expect(created.automations).toHaveLength(1);
       expect(created.automations[0]).toMatchObject({
-        title: "automation: intake",
+        name: "automation: intake",
         rrule: "0 8 * * 1,4",
         timezone: "Australia/Sydney",
         agentId: "opencode",
         enabled: true,
         reuseSession: false,
-        launchSetup: true,
+        setupDecision: "run",
         baseBranch: "origin/main",
         runContext: { path: await realpath(repo.root) },
-        workspaceId: `worktree::${await realpath(repo.root)}`,
+        workspaceMode: "new_per_run",
+        workspaceId: null,
       });
+      expect(typeof created.automations[0]!.createdAt).toBe("number");
       expect(created.automations[0]!.prompt.startsWith(MARKER)).toBe(true);
       expect(created.automations[0]!.prompt).toContain("--target orca");
 
@@ -186,6 +194,66 @@ describe("metafab automations sync orca", () => {
       const afterSecond = await fake.read();
       expect(afterSecond.calls.length).toBe(callsAfterFirst + 1);
       expect(afterSecond.calls.at(-1)!.args.slice(0, 2)).toEqual(["automations", "list"]);
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "creates a main automation, then a second sync changes nothing",
+    async () => {
+      const repo = await syncRepo("0 8 * * 1,4", "main");
+      const fake = await installFakeOrca();
+
+      const first = await run(repo, [
+        "automations",
+        "sync",
+        "orca",
+        "--agent",
+        "opencode",
+        "--branch",
+        "main",
+      ]);
+
+      expect(first.code, first.stderr).toBe(ExitCode.Ok);
+      expect(first.stdout).toBe("+ automation: intake\n");
+
+      const created = await fake.read();
+      expect(created.automations[0]).toMatchObject({
+        workspaceMode: "existing",
+        workspaceId: `repo-1::${await realpath(repo.root)}`,
+        runContext: { path: await realpath(repo.root) },
+      });
+
+      const callsAfterFirst = created.calls.length;
+      const second = await run(repo, ["automations", "sync", "orca", "--branch", "main"]);
+
+      expect(second.code, second.stderr).toBe(ExitCode.Ok);
+      expect(second.stdout).toBe("Orca automations are up to date.\n");
+
+      const afterSecond = await fake.read();
+      expect(afterSecond.calls.length).toBe(callsAfterFirst + 1);
+      expect(afterSecond.calls.at(-1)!.args.slice(0, 2)).toEqual(["automations", "list"]);
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "shows Orca's own message when it refuses a create",
+    async () => {
+      const repo = await syncRepo();
+      await installFakeOrca("repo_not_found");
+
+      const result = await run(repo, [
+        "automations",
+        "sync",
+        "orca",
+        "--agent",
+        "opencode",
+        "--branch",
+        "main",
+      ]);
+
+      expect(result.code).toBe(ExitCode.Failed);
+      expect(result.stderr).toContain("is not registered with Orca");
+      expect(result.stderr).not.toContain("orca exited with code 1");
     },
   );
 
