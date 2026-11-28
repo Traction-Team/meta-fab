@@ -205,10 +205,10 @@ describe("environmentProblems", () => {
         [".factory/skills/demo/notes.md", 3],
       ]);
       expect(problems[0]!.message).toBe(
-        ".factory/skills/demo/SKILL.md has factory: directives, which need format: 2",
+        ".factory/skills/demo/SKILL.md has factory: directives, which need format: 2 or later",
       );
       expect(problems[0]!.fix).toBe(
-        "Set format: 2 in .factory/factory.yaml, or remove the directives",
+        "Set format: 2 or later in .factory/factory.yaml, or remove the directives",
       );
     } finally {
       await repo.cleanup();
@@ -249,8 +249,8 @@ describe("environmentProblems", () => {
           level: "warning",
           file: ".factory/skills/demo/SKILL.md",
           line: 8,
-          message: ".factory/skills/demo/SKILL.md has factory: directives, which need format: 2",
-          fix: "Set format: 2 in .factory/factory.yaml, or remove the directives",
+          message: ".factory/skills/demo/SKILL.md has factory: directives, which need format: 2 or later",
+          fix: "Set format: 2 or later in .factory/factory.yaml, or remove the directives",
         },
       ]);
     } finally {

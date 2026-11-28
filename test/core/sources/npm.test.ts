@@ -145,7 +145,7 @@ beforeAll(async () => {
     name: "fab-bad-format",
     version: "1.0.0",
     factoryDir: VALID_FACTORY,
-    metafab: { format: 3 },
+    metafab: { format: 4 },
   });
   formatTwoRoot = await mkdtemp(path.join(tmpdir(), "metafab-npm-format-2-"));
   const formatTwoFactory = path.join(formatTwoRoot, ".factory");
@@ -513,8 +513,8 @@ describe("npm sources", { timeout: 60_000 }, () => {
       code: "invalid-fab",
       problems: [
         {
-          message: "Unknown factory format 3",
-          fix: "Use format 1 or 2, or upgrade @seasb/metafab",
+          message: "Unknown factory format 4",
+          fix: "Use format 1, 2 or 3, or upgrade @seasb/metafab",
         },
       ],
     });
