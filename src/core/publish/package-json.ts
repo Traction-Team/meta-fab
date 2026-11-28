@@ -1,5 +1,6 @@
 import { ExitCode, MetafabError } from "../../errors.js";
 import type { PublishConfig } from "../config/types.js";
+import type { FactoryFormat } from "../factory/format.js";
 import type { Factory } from "../factory/index.js";
 import { provenanceEnabled } from "./provenance.js";
 
@@ -14,7 +15,7 @@ export interface FabPackageJson {
   files: string[];
   /** Named by a provenance bundle, when CI supplies it. */
   repository?: string;
-  metafab: { format: 1 | 2 };
+  metafab: { format: FactoryFormat };
   license?: string;
 }
 

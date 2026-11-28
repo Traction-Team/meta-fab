@@ -1,4 +1,5 @@
 import type { UpstreamEntry } from "../config/types.js";
+import type { FactoryFormat } from "../factory/format.js";
 
 export type GitRef = { type: "range"; range: string } | { type: "name"; name: string };
 
@@ -59,5 +60,5 @@ export interface ValidateFabOptions {
 
 export interface ValidatedFab {
   factoryDir: string;
-  format: 1 | 2;
+  format: FactoryFormat;
 }

@@ -3,6 +3,7 @@ import path from "node:path";
 import { readdirTyped } from "../../util/fs.js";
 import type { Problem } from "../../errors.js";
 import { parseFrontmatter } from "../../util/frontmatter.js";
+import type { FactoryFormat } from "./format.js";
 import type { Skill } from "./types.js";
 import { setSkillLines } from "./lines.js";
 import { RESERVED_CONTAINERS, rule11ReservedContainer, rule3NoNestedSkills, ruleTopLevelSkill } from "./validate.js";
@@ -104,7 +105,7 @@ async function loadSkill(
 
 export async function discoverSkills(
   root: string,
-  format: 1 | 2 = 1,
+  format: FactoryFormat = 1,
 ): Promise<DiscoveryResult> {
   const result: DiscoveryResult = { skills: [], problems: [], skipped: [] };
   const factoryDir = path.join(root, ".factory");

@@ -16,6 +16,7 @@ import type { Condition } from "../env/condition.js";
 import { parseEnvField } from "../env/declarations.js";
 import { MAX_COMBINATIONS, combinations } from "../env/scenarios.js";
 import type { EnvVariable } from "../env/types.js";
+import type { FactoryFormat } from "./format.js";
 import type { FactoryYaml, PipelineEntry, Requirement, SkillCondition } from "./types.js";
 import {
   knownFormat,
@@ -477,7 +478,7 @@ export function parseSkillsField(
   field: SkillsField,
   parsed: YamlDocument,
   file: string,
-  format: 1 | 2 | undefined,
+  format: FactoryFormat | undefined,
   variables: readonly EnvVariable[],
   problems: Problem[],
 ): SkillCondition[] {

@@ -3,6 +3,7 @@ import type { Problem } from "../../errors.js";
 import { isSingleLine } from "../../util/text.js";
 import { didYouMean } from "../../util/suggest.js";
 import { requirementPathProblem } from "../requires/paths.js";
+import type { FactoryFormat } from "./format.js";
 import { descriptionLine, nameLine } from "./lines.js";
 import type { Factory, PipelineEntry, Requirement, Skill } from "./types.js";
 
@@ -208,7 +209,7 @@ export interface FactoryField {
 }
 
 /** The format a `format` field declares, when it is the plain YAML integer 1 or 2. */
-export function knownFormat(field: FactoryField): 1 | 2 | undefined {
+export function knownFormat(field: FactoryField): FactoryFormat | undefined {
   const node = field.node;
   const value = node === undefined ? field.value : isScalar(node) ? node.value : undefined;
   if (value !== 1 && value !== 2) return undefined;
