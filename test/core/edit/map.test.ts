@@ -69,6 +69,27 @@ Skills
 `);
   });
 
+  test("lists a standalone workflow file and a workflow.md folder", async () => {
+    const created = await makeRepo({
+      ".factory/factory.yaml": "format: 3\nname: tiny\npipeline:\n  - a\n",
+      ".factory/workflows/a.md": "---\ndescription: A.\n---\n\n# A\n",
+      ".factory/workflows/h.md": "---\ndescription: Hotfix one bug.\n---\n\n# Hotfix\n",
+      ".factory/workflows/i/workflow.md": "---\ndescription: I.\n---\n\n# I\n",
+    });
+    repos.push(created);
+
+    const result = await runCli(["map"], { cwd: created.root, tty: false });
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("Standalone workflows\n  h\n  i\n");
+
+    const json = await runCli(["map", "--json"], { cwd: created.root, tty: false });
+    expect(JSON.parse(json.stdout)).toMatchObject({
+      pipeline: [{ workflow: "a" }],
+      standaloneWorkflows: ["h", "i"],
+    });
+  });
+
   test("prints a top-level skill under (top level), last", async () => {
     const created = await makeRepo({
       ".factory/factory.yaml": "format: 1\nname: tiny\ndescription: A tiny factory.\n",

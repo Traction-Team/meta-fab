@@ -109,6 +109,47 @@ describe("validateFab", () => {
     }
   });
 
+  test("accepts a format 3 fab from factory.yaml and reports its format", async () => {
+    const base = await tempDir();
+    try {
+      const root = path.join(base, "fab");
+      await mkdir(path.join(root, ".factory", "workflows"), { recursive: true });
+      await writeFile(path.join(root, ".factory", "factory.yaml"), "format: 3\nname: sample\n");
+      await writeFile(
+        path.join(root, ".factory", "workflows", "a.md"),
+        "---\ndescription: A.\n---\n\n# A\n",
+      );
+
+      const result = await validateFab(root, { sourceLabel: "file:./fab" });
+
+      expect(result.format).toBe(3);
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
+  });
+
+  test("accepts a format 3 fab from package.json metafab.format", async () => {
+    const base = await tempDir();
+    try {
+      const root = path.join(base, "fab");
+      await mkdir(path.join(root, ".factory", "workflows"), { recursive: true });
+      await writeFile(path.join(root, ".factory", "factory.yaml"), "format: 3\nname: sample\n");
+      await writeFile(
+        path.join(root, ".factory", "workflows", "a.md"),
+        "---\ndescription: A.\n---\n\n# A\n",
+      );
+
+      const result = await validateFab(root, {
+        sourceLabel: "@seasb/sample-fab@1.0.0",
+        packageJson: { name: "@seasb/sample-fab", metafab: { format: 3 } },
+      });
+
+      expect(result.format).toBe(3);
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
+  });
+
   test("rejects an unknown package.json format", async () => {
     await expect(
       validateFab(path.join(FIXTURES, "valid-fab"), {

@@ -288,6 +288,51 @@ describe("summarise", () => {
     expectRow(lines(summary), "A workflows/finish-slice", "Finish slice");
   });
 
+  test("shows a new workflow file as one line with its heading", () => {
+    const before = makeTree({});
+    const after = makeTree({
+      "workflows/a.md": textFile("---\ndescription: A.\n---\n\n# Workflow A\n"),
+    });
+
+    const summary = summarise(before, after, CONTEXT);
+
+    expect(summary.groups.find((group) => group.key === "workflows")?.entries).toEqual([
+      { status: "A", path: "workflows/a.md", title: "Workflow A" },
+    ]);
+    expectRow(lines(summary), "A workflows/a.md", "Workflow A");
+  });
+
+  test("shows a new workflow folder that holds only workflow.md", () => {
+    const before = makeTree({});
+    const after = makeTree({
+      "workflows/b/workflow.md": textFile("---\ndescription: B.\n---\n\n# Workflow B\n"),
+      "workflows/b/notes.md": textFile("# Notes\n"),
+    });
+
+    const summary = summarise(before, after, CONTEXT);
+
+    expect(summary.groups.find((group) => group.key === "workflows")?.entries).toEqual([
+      { status: "A", path: "workflows/b", title: "Workflow B" },
+    ]);
+  });
+
+  test("lists a modified workflow file as a change, not a new workflow", () => {
+    const before = makeTree({
+      "workflows/a.md": textFile("---\ndescription: A.\n---\n\n# A\n"),
+    });
+    const after = makeTree({
+      "workflows/a.md": textFile("---\ndescription: A.\n---\n\n# A\n\nMore.\n"),
+    });
+
+    const entries = summarise(before, after, CONTEXT).groups.find(
+      (group) => group.key === "workflows",
+    )?.entries;
+
+    expect(entries).toHaveLength(1);
+    expect(entries?.[0]).toMatchObject({ status: "M", path: "workflows/a.md" });
+    expect(entries?.[0]?.title).toBeUndefined();
+  });
+
   test("renders a new workflow without a title", () => {
     const before = makeTree({});
     const after = makeTree({ "workflows/finish-slice/SKILL.md": textFile("No frontmatter.\n") });

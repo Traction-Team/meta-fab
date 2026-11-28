@@ -275,6 +275,62 @@ pipeline:
   });
 });
 
+const FORMAT_3_SOURCE = `format: 3
+name: mark4
+pipeline:
+  - a
+`;
+
+const WORKFLOW_FILE = (name: string) =>
+  `---
+description: Workflow ${name}.
+---
+
+# ${name}
+`;
+
+async function format3Repo(files: Record<string, string> = {}): Promise<TempRepo> {
+  const created = await makeRepo({
+    ".factory/factory.yaml": FORMAT_3_SOURCE,
+    ".factory/workflows/a.md": WORKFLOW_FILE("a"),
+    ".factory/workflows/b/workflow.md": WORKFLOW_FILE("b"),
+    ...files,
+  });
+  repos.push(created);
+  return created;
+}
+
+describe("pipeline add with workflow files", () => {
+  test("adds a workflow file and a workflow.md folder", async () => {
+    const created = await format3Repo();
+
+    const first = await runCli(["pipeline", "add", "b", "--json"], {
+      cwd: created.root,
+      tty: false,
+    });
+    const second = await runCli(["pipeline", "add", "a"], { cwd: created.root, tty: false });
+
+    expect(first.code).toBe(0);
+    expect(JSON.parse(first.stdout)).toMatchObject({ ok: true, pipeline: ["a", "b"] });
+    expect(second.code).toBe(1);
+    expect(second.stderr).toContain('Pipeline already contains "a"');
+  });
+
+  test("names the workflow file when the workflow does not exist", async () => {
+    const created = await format3Repo();
+
+    const result = await runCli(["pipeline", "add", "missing", "--json"], {
+      cwd: created.root,
+      tty: false,
+    });
+
+    expect(result.code).toBe(1);
+    const output = JSON.parse(result.stdout) as { code: string; problems: { file: string }[] };
+    expect(output.code).toBe("pipeline-missing-workflow");
+    expect(output.problems[0]?.file).toBe(".factory/workflows/missing.md");
+  });
+});
+
 const ALIASED_SOURCE = `format: 1
 name: mark4
 pipeline:

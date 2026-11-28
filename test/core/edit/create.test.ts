@@ -523,6 +523,147 @@ description: Review a slice before it merges.
   });
 });
 
+const FORMAT_3 = "format: 3\nname: mark4\n";
+
+const WORKFLOW_FILE = (description: string) => `---\ndescription: ${description}\n---\n\n# X\n`;
+
+describe("create workflows in format 3", () => {
+  test("writes a workflow file with a description and a heading", async () => {
+    const created = await repo({ ".factory/factory.yaml": FORMAT_3 });
+
+    const result = await runCli(
+      ["create", "workflows/review-slice", "--description", "Review a slice before it merges."],
+      { cwd: created.root, tty: false },
+    );
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(".factory/workflows/review-slice.md");
+    expect(result.stdout).toContain("Run metafab build to install the change.");
+
+    expect(await readFile(created.path(".factory/workflows/review-slice.md"), "utf8")).toBe(
+      `---\ndescription: Review a slice before it merges.\n---\n\n# Review slice\n`,
+    );
+
+    const factory = await loadFactory(created.root);
+    expect(factory.problems).toEqual([]);
+    expect(factory.skills).toEqual([]);
+    expect(factory.workflows.map((workflow) => workflow.name)).toEqual(["review-slice"]);
+    expect(factory.workflows[0]?.file).toBe(".factory/workflows/review-slice.md");
+  });
+
+  test("--skill writes SKILL.md instead, which build installs", async () => {
+    const created = await repo({ ".factory/factory.yaml": FORMAT_3 });
+
+    const result = await runCli(
+      ["create", "workflows/review-slice", "--description", "Review a slice.", "--skill"],
+      { cwd: created.root, tty: false },
+    );
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(".factory/workflows/review-slice/SKILL.md");
+    expect(await pathExists(created.path(".factory/workflows/review-slice.md"))).toBe(false);
+    expect(await readFile(created.path(".factory/workflows/review-slice/SKILL.md"), "utf8")).toBe(
+      `---\nname: review-slice\ndescription: Review a slice.\n---\n\n# Review slice\n`,
+    );
+  });
+
+  test("a format 2 factory writes SKILL.md with or without --skill", async () => {
+    for (const extra of [[], ["--skill"]]) {
+      const created = await repo({
+        ".factory/factory.yaml": "format: 2\nname: mark4\n",
+      });
+
+      const result = await runCli(
+        ["create", "workflows/review-slice", "--description", "Review a slice.", ...extra],
+        { cwd: created.root, tty: false },
+      );
+
+      expect(result.code, extra.join(" ")).toBe(0);
+      expect(
+        await pathExists(created.path(".factory/workflows/review-slice/SKILL.md")),
+        extra.join(" "),
+      ).toBe(true);
+      expect(
+        await pathExists(created.path(".factory/workflows/review-slice.md")),
+        extra.join(" "),
+      ).toBe(false);
+    }
+  });
+
+  test("a path other than workflows/<name> still writes SKILL.md", async () => {
+    const created = await repo({ ".factory/factory.yaml": FORMAT_3 });
+
+    const result = await runCli(
+      ["create", "skills/review-slice", "--description", "Review a slice."],
+      { cwd: created.root, tty: false },
+    );
+
+    expect(result.code).toBe(0);
+    expect(await pathExists(created.path(".factory/skills/review-slice/SKILL.md"))).toBe(true);
+  });
+
+  test("an existing workflow file blocks create --skill", async () => {
+    const created = await repo({
+      ".factory/factory.yaml": FORMAT_3,
+      ".factory/workflows/g.md": WORKFLOW_FILE("An existing workflow."),
+    });
+
+    const result = await runCli(
+      ["create", "workflows/g", "--description", "A skill.", "--skill", "--json"],
+      { cwd: created.root, tty: false },
+    );
+
+    expect(result.code).toBe(1);
+    const output = JSON.parse(result.stdout) as { code: string; summary: string };
+    expect(output.code).toBe("create-duplicate-name");
+    expect(output.summary).toBe(
+      'A workflow named "g" already exists at .factory/workflows/g.md.',
+    );
+    expect(await pathExists(created.path(".factory/workflows/g/SKILL.md"))).toBe(false);
+  });
+
+  test("an existing workflow folder blocks the workflow file", async () => {
+    const created = await repo({
+      ".factory/factory.yaml": FORMAT_3,
+      ".factory/workflows/g/workflow.md": WORKFLOW_FILE("An existing workflow."),
+    });
+
+    const result = await runCli(["create", "workflows/g", "--description", "A new one.", "--json"], {
+      cwd: created.root,
+      tty: false,
+    });
+
+    expect(result.code).toBe(1);
+    const output = JSON.parse(result.stdout) as {
+      code: string;
+      problems: { file: string; message: string }[];
+    };
+    expect(output.code).toBe("create-target-exists");
+    expect(output.problems[0]?.file).toBe(".factory/workflows/g/workflow.md");
+    expect(output.problems[0]?.message).toBe(
+      "A workflow already exists at .factory/workflows/g/workflow.md.",
+    );
+    expect(await pathExists(created.path(".factory/workflows/g.md"))).toBe(false);
+  });
+
+  test("an existing workflow file blocks create without --skill", async () => {
+    const created = await repo({
+      ".factory/factory.yaml": FORMAT_3,
+      ".factory/workflows/g.md": WORKFLOW_FILE("An existing workflow."),
+    });
+
+    const result = await runCli(["create", "workflows/g", "--description", "A new one.", "--json"], {
+      cwd: created.root,
+      tty: false,
+    });
+
+    expect(result.code).toBe(1);
+    const output = JSON.parse(result.stdout) as { code: string; problems: { file: string }[] };
+    expect(output.code).toBe("create-target-exists");
+    expect(output.problems[0]?.file).toBe(".factory/workflows/g.md");
+  });
+});
+
 describe("create below automations/", () => {
   test("creates the skill in a format 1 factory", async () => {
     const created = await repo();

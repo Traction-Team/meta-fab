@@ -123,6 +123,44 @@ function skillDirectories(...trees: FileTree[]): Set<string> {
   return directories;
 }
 
+/** Whether `path` is a workflow file directly in `workflows/`: `workflows/<name>.md`. */
+function isWorkflowFilePath(path: string): boolean {
+  const name = baseName(path);
+  return parentDir(path) === "workflows" && name !== "SKILL.md" && name.endsWith(".md");
+}
+
+/**
+ * The workflow folders a fab adds: `workflows/<name>/workflow.md` or
+ * `workflows/<name>/SKILL.md` in a folder that did not exist before. A folder
+ * that holds both is one workflow, as the loader reads it.
+ */
+function newWorkflowDirectories(before: FileTree, after: FileTree): Set<string> {
+  const directories = new Set<string>();
+  for (const path of Object.keys(after)) {
+    const name = baseName(path);
+    const directory = parentDir(path);
+    if (parentDir(directory) !== "workflows") continue;
+    if (name !== "SKILL.md" && name !== "workflow.md") continue;
+    if (Object.keys(before).some((previous) => previous.startsWith(`${directory}/`))) continue;
+    directories.add(directory);
+  }
+  return directories;
+}
+
+/** A workflow file whose name is new: no `workflows/<name>/` folder existed before. */
+function isNewWorkflowFile(path: string, before: FileTree): boolean {
+  if (!isWorkflowFilePath(path)) return false;
+  const stem = baseName(path).slice(0, -".md".length);
+  return !Object.keys(before).some((previous) => previous.startsWith(`workflows/${stem}/`));
+}
+
+/** The first `# ` heading of a workflow's file: `workflow.md`, else `SKILL.md`. */
+function workflowTitle(directory: string, after: FileTree): string | undefined {
+  return skillTitle(
+    after[`${directory}/workflow.md`]?.text ?? after[`${directory}/SKILL.md`]?.text,
+  );
+}
+
 function isInSkillDirectory(relativePath: string, directories: Set<string>): boolean {
   let directory = parentDir(relativePath);
   while (true) {
@@ -332,15 +370,7 @@ export function summarise(before: FileTree, after: FileTree, ctx: SummaryContext
   const directories = skillDirectories(before, after);
   const changes = changesOf(before, after);
 
-  const newWorkflows = new Set<string>();
-  for (const directory of directories) {
-    if (!directory.startsWith("workflows/")) continue;
-    if (!directory.split("/")[1] || directory.split("/").length !== 2) continue;
-    const prefix = `${directory}/`;
-    const existed = Object.keys(before).some((path) => path.startsWith(prefix));
-    const added = after[`${directory}/SKILL.md`];
-    if (!existed && added !== undefined) newWorkflows.add(directory);
-  }
+  const newWorkflows = newWorkflowDirectories(before, after);
 
   const entries: Record<SummaryGroupKey, SummaryEntry[]> = {
     code: [],
@@ -369,13 +399,25 @@ export function summarise(before: FileTree, after: FileTree, ctx: SummaryContext
     if (key === "workflows" && newWorkflows.has(directory)) {
       if (!reportedWorkflows.has(directory)) {
         reportedWorkflows.add(directory);
-        const title = skillTitle(after[`${directory}/SKILL.md`]?.text);
+        const title = workflowTitle(directory, after);
         entries.workflows.push({
           status: "A",
           path: directory,
           ...(title === undefined ? {} : { title }),
         });
       }
+      continue;
+    }
+
+    // A workflow file directly in `workflows/` is its own workflow, so a new one
+    // is one line titled by its heading.
+    if (key === "workflows" && change.status === "A" && isNewWorkflowFile(change.path, before)) {
+      const title = skillTitle(change.after?.text);
+      entries.workflows.push({
+        status: "A",
+        path: change.path,
+        ...(title === undefined ? {} : { title }),
+      });
       continue;
     }
 
