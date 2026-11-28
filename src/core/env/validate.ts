@@ -17,6 +17,7 @@ import type { EnvVariable } from "./types.js";
 
 const FACTORY_FILE = ".factory/factory.yaml";
 const AGENTS_FILE = ".factory/AGENTS.md";
+const FACTORY_PREFIX = ".factory/";
 const FRONTMATTER_MESSAGE = "Directives are not allowed in frontmatter";
 const FRONTMATTER_FIX =
   "Move the directive below the closing ---; name and description stay the same in every environment";
@@ -125,6 +126,47 @@ export async function environmentProblems(factory: Factory): Promise<Problem[]> 
       const text = await readMarkdown(file.target, displayPath, problems);
       if (text === undefined) continue;
       await checkFile(displayPath, `${skill.relDir}/${file.relative}`, text, true);
+    }
+  }
+
+  // Format 3: a workflow file is read in place and never compiled, so its own
+  // directives and imports are checked here, as are those of the Markdown files
+  // beside a `workflow.md`. A `workflow.md` in a skill's folder is already one
+  // of that skill's files, so the skill's walk above covers it.
+  if (supportsFeature(format, "workflowFiles")) {
+    for (const workflow of factory.workflows) {
+      if (workflow.skill !== undefined) continue;
+
+      const folder = `.factory/workflows/${workflow.name}`;
+      if (workflow.file === `${folder}/workflow.md`) {
+        const collected = await collectSkillFiles(
+          {
+            dir: path.join(factory.dir, "workflows", workflow.name),
+            name: workflow.name,
+            sourcePath: folder,
+          },
+          { factoryDir: factory.dir },
+        );
+
+        for (const file of collected.files) {
+          if (!isRenderedMarkdown(file.relative)) continue;
+          const displayPath = `${folder}/${file.relative}`;
+          const text = await readMarkdown(file.target, displayPath, problems);
+          if (text === undefined) continue;
+          const route = `${folder.slice(FACTORY_PREFIX.length)}/${file.relative}`;
+          await checkFile(displayPath, route, text, true);
+        }
+        continue;
+      }
+
+      const route = workflow.file.slice(FACTORY_PREFIX.length);
+      const text = await readMarkdown(
+        path.join(factory.dir, ...route.split("/")),
+        workflow.file,
+        problems,
+      );
+      if (text === undefined) continue;
+      await checkFile(workflow.file, route, text, true);
     }
   }
 

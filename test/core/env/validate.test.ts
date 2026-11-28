@@ -423,3 +423,149 @@ describe("environmentProblems", () => {
     }
   });
 });
+
+describe("directives in workflow files", () => {
+  const FORMAT_THREE = [
+    "format: 3",
+    "name: demo",
+    "",
+    "env:",
+    "  harness:",
+    "    values: [opencode, amp]",
+    "",
+  ].join("\n");
+
+  function workflowFile(body: string): string {
+    return `---\ndescription: Build a slice. Use when building.\n---\n${body}`;
+  }
+
+  test("checks a workflow file and a workflow.md, resolving each import from its own folder", async () => {
+    const { repo, problems } = await load({
+      ".factory/factory.yaml": FORMAT_THREE,
+      ".factory/partials/p.md": "Shared text.\n",
+      ".factory/workflows/a.md": workflowFile("\n# A\n\n<!-- factory:import ../partials/p.md -->\n"),
+      ".factory/workflows/b/workflow.md": workflowFile(
+        "\n# B\n\n<!-- factory:import ../../partials/p.md -->\n",
+      ),
+    });
+
+    try {
+      expect(problems).toEqual([]);
+    } finally {
+      await repo.cleanup();
+    }
+  });
+
+  test("an import written for the other form fails in both", async () => {
+    const { repo, problems } = await load({
+      ".factory/factory.yaml": FORMAT_THREE,
+      ".factory/partials/p.md": "Shared text.\n",
+      ".factory/workflows/a.md": workflowFile(
+        "\n# A\n\n<!-- factory:import ../../partials/p.md -->\n",
+      ),
+      ".factory/workflows/b/workflow.md": workflowFile(
+        "\n# B\n\n<!-- factory:import ../partials/p.md -->\n",
+      ),
+    });
+
+    try {
+      expect(problems).toEqual([
+        {
+          level: "error",
+          file: ".factory/workflows/a.md",
+          line: 7,
+          message: 'Import "../../partials/p.md" leaves .factory/',
+          fix: "Import a file inside .factory/",
+        },
+        {
+          level: "error",
+          file: ".factory/workflows/b/workflow.md",
+          line: 7,
+          message: 'Import "../partials/p.md" does not exist',
+          fix: "Add the file, or write the path of a file in .factory/",
+        },
+      ]);
+    } finally {
+      await repo.cleanup();
+    }
+  });
+
+  test("reports a broken import, a bad switch and an unclosed when in their own files", async () => {
+    const { repo, problems } = await load({
+      ".factory/factory.yaml": FORMAT_THREE,
+      ".factory/workflows/a.md": workflowFile(
+        "\n# A\n\n<!-- factory:import ../partials/missing.md -->\n",
+      ),
+      ".factory/workflows/b/workflow.md": workflowFile(
+        [
+          "",
+          "# B",
+          "",
+          "<!-- factory:switch env.harnes -->",
+          "<!-- factory:case amp -->",
+          "Amp.",
+          "<!-- factory:endswitch -->",
+          "",
+        ].join("\n"),
+      ),
+      ".factory/workflows/b/notes.md":
+        "# Notes\n\n<!-- factory:when env.harness == amp -->\nAmp only.\n",
+    });
+
+    try {
+      const sorted = [...problems].sort((left, right) =>
+        left.file < right.file ? -1 : left.file > right.file ? 1 : 0,
+      );
+      expect(sorted).toEqual([
+        {
+          level: "error",
+          file: ".factory/workflows/a.md",
+          line: 7,
+          message: 'Import "../partials/missing.md" does not exist',
+          fix: "Add the file, or write the path of a file in .factory/",
+        },
+        {
+          level: "error",
+          file: ".factory/workflows/b/notes.md",
+          line: 3,
+          message: "factory:when on line 3 is never closed in this file",
+          fix: "Add <!-- factory:endwhen --> in the same file",
+        },
+        {
+          level: "error",
+          file: ".factory/workflows/b/workflow.md",
+          line: 7,
+          message: 'factory:switch names unknown variable "harnes"',
+          fix: 'Did you mean "harness"?',
+        },
+      ]);
+    } finally {
+      await repo.cleanup();
+    }
+  });
+
+  test("checks a folder's workflow.md once, with the skill that installs it", async () => {
+    const { repo, problems } = await load({
+      ".factory/factory.yaml": FORMAT_THREE,
+      ".factory/workflows/d/SKILL.md":
+        "---\nname: d\ndescription: D. Use when testing.\n---\n\n# D\n",
+      ".factory/workflows/d/workflow.md": workflowFile(
+        "\n# D\n\n<!-- factory:when env.harnes == amp -->\n<!-- factory:endwhen -->\n",
+      ),
+    });
+
+    try {
+      expect(problems).toEqual([
+        {
+          level: "error",
+          file: ".factory/workflows/d/workflow.md",
+          line: 7,
+          message: 'Condition names unknown variable "harnes"',
+          fix: 'Did you mean "harness"?',
+        },
+      ]);
+    } finally {
+      await repo.cleanup();
+    }
+  });
+});
