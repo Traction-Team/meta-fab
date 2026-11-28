@@ -4,7 +4,7 @@ import type { Problem } from "../../errors.js";
 import { didYouMean } from "../../util/suggest.js";
 import { toLF } from "../../util/text.js";
 import { collectSkillFiles, textContent } from "../build/skill.js";
-import { supportsFeature } from "../factory/format.js";
+import { FORMAT_FEATURES, supportsFeature } from "../factory/format.js";
 import type { Factory } from "../factory/types.js";
 import { conditionVariables } from "./condition.js";
 import { directiveLines, parseMarkdown } from "./directives.js";
@@ -20,7 +20,7 @@ const AGENTS_FILE = ".factory/AGENTS.md";
 const FRONTMATTER_MESSAGE = "Directives are not allowed in frontmatter";
 const FRONTMATTER_FIX =
   "Move the directive below the closing ---; name and description stay the same in every environment";
-const FORMAT_ONE_FIX = "Set format: 2 in .factory/factory.yaml, or remove the directives";
+const FORMAT_ONE_FIX = `Set format: ${FORMAT_FEATURES.directives} or later in .factory/factory.yaml, or remove the directives`;
 
 /** True for a file `build` renders: its extension, lowercased, is `.md`. */
 function isRenderedMarkdown(relative: string): boolean {
@@ -79,7 +79,7 @@ export async function environmentProblems(factory: Factory): Promise<Problem[]> 
           level: "warning",
           file,
           line: lines[0],
-          message: `${file} has factory: directives, which need format: 2`,
+          message: `${file} has factory: directives, which need format: ${FORMAT_FEATURES.directives} or later`,
           fix: FORMAT_ONE_FIX,
         });
       }

@@ -113,15 +113,15 @@ describe("validateFab", () => {
     await expect(
       validateFab(path.join(FIXTURES, "valid-fab"), {
         sourceLabel: "@seasb/sample-fab@1.0.0",
-        packageJson: { name: "@seasb/sample-fab", metafab: { format: 3 } },
+        packageJson: { name: "@seasb/sample-fab", metafab: { format: 4 } },
       }),
     ).rejects.toMatchObject({
       exitCode: ExitCode.InvalidFab,
       code: "invalid-fab",
       problems: [
         {
-          message: "Unknown factory format 3",
-          fix: "Use format 1 or 2, or upgrade @seasb/metafab",
+          message: "Unknown factory format 4",
+          fix: "Use format 1, 2 or 3, or upgrade @seasb/metafab",
         },
       ],
     });
@@ -132,15 +132,15 @@ describe("validateFab", () => {
     try {
       const root = path.join(base, "fab");
       await mkdir(path.join(root, ".factory"), { recursive: true });
-      await writeFile(path.join(root, ".factory", "factory.yaml"), "format: 3\nname: future\n");
+      await writeFile(path.join(root, ".factory", "factory.yaml"), "format: 4\nname: future\n");
 
       await expect(validateFab(root, { sourceLabel: "file:./fab" })).rejects.toMatchObject({
         exitCode: ExitCode.InvalidFab,
         code: "invalid-fab",
         problems: [
           {
-            message: "Unknown factory format 3",
-            fix: "Use format 1 or 2, or upgrade @seasb/metafab",
+            message: "Unknown factory format 4",
+            fix: "Use format 1, 2 or 3, or upgrade @seasb/metafab",
           },
         ],
       });
