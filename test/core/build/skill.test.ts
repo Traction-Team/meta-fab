@@ -453,41 +453,67 @@ describe("built-in metafab-automations skill", () => {
     for (const check of [
       "its title starts with `automation: `",
       "it is a recurring schedule, not an event trigger",
-      "its holding thread belongs to the Amp project for `<repo>`",
+      "its holding thread is in `<project>`",
       "its saved prompt, read with `get_schedule` and its `schedule_id`",
       "its holding thread's title is exactly the schedule's title",
     ]) {
       expect(skill).toContain(check);
     }
 
-    // Every schedule call names the schedule and the thread that holds it, because
-    // one thread can hold several.
-    expect(skill).toContain("read with `get_schedule` and its `schedule_id`");
+    // A schedule is addressed by its ID alone, because a thread can hold several;
+    // a thread alone only lists its schedules.
+    expect(skill).toContain("carries the schedule's ID in its `id` field");
     expect(skill).toContain(
-      "update it with `update_schedule`, its `schedule_id` and its holding `thread`",
+      "Pass `schedule_id` alone to `get_schedule`, `update_schedule` and `clear_schedule`",
     );
     expect(skill).toContain(
-      "clear it with `clear_schedule`, its `schedule_id` and its holding `thread`",
+      "Pass `thread` alone to `get_schedule` only to list a thread's schedules",
     );
-    expect(skill).toContain('never relies on a thread\'s "only schedule"');
+    expect(skill).toContain("update it with `update_schedule` and its `schedule_id` alone");
+    expect(skill).toContain("clear it with `clear_schedule` and its `schedule_id` alone");
+    expect(skill).toContain('never rely on a thread\'s "only schedule"');
+    expect(skill).not.toContain("together with its holding `thread`");
+
+    // Amp's project filter finds the threads a sync just made; a repository search
+    // does not, and no tool reports a thread's project.
+    expect(skill).toContain("`amp projects status --json`");
+    expect(skill).toContain('"Factory automations" author:me archived:false project:<project>');
+    expect(skill).toContain('`"automation: <name>" author:me archived:false project:<project>`');
+    expect(skill).toContain('`"automation: " author:me archived:false project:<project>`');
+    expect(skill).toContain("parent:<id> project:<project>");
+    expect(skill).toContain("parent:<parent id> project:<project>");
+    expect(skill).toContain("parent:<thread> project:<project>");
+    expect(skill).toContain("`id:<thread> project:<project>`");
+    expect(skill).not.toContain("repo:<repo>");
 
     // A holding thread proves which factory owns it after its schedule is gone.
+    // The marker is compared with a verbatim quote, because the status preview is
+    // truncated and the reader otherwise paraphrases.
     expect(skill).toContain(
       "This thread holds the `automation: <name>` schedule of the `<factory>` factory for metafab automations sync. Do nothing and end.",
     );
+    expect(skill).toContain("asking it to quote the first message verbatim");
+    expect(skill).toContain("compared with that quote exactly");
+    expect(skill).toContain("cuts its preview at about 349 bytes");
     expect(skill).toContain("Run the factory automation `<name>` from the `<factory>` factory.");
     expect(skill).toContain(
       "This thread holds the factory automation holding threads for metafab automations sync. Do nothing and end.",
     );
 
     // Step 4 finds an empty holding thread anywhere in the project, not only under the parent.
-    expect(skill).toContain('`"automation: <name>" author:me archived:false repo:<repo>`');
     expect(skill).toContain("wherever it sits");
 
-    // Step 6's three retire cases, and the archive order it may not shortcut.
-    expect(skill).toContain("When it still holds another schedule");
+    // Step 6's three retire cases, the archive order, and the source thread a
+    // thread was started from.
+    expect(skill).toContain("When `get_schedule` with the thread alone is not null");
     expect(skill).toContain("has a run in progress");
     expect(skill).toContain("archive each unarchived child");
+    expect(skill).toContain(
+      "does not refuse to archive another thread that still has unarchived children",
+    );
+    expect(skill).toContain("returns the children it left unarchived");
+    expect(skill).not.toContain("applies to the current thread alone");
+    expect(skill).toContain("does not follow a later `update_thread` move");
     expect(skill).not.toContain("stop_running_turn");
     expect(skill).not.toContain("keep_child_threads");
 
