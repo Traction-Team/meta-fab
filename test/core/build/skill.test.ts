@@ -486,14 +486,19 @@ describe("built-in metafab-automations skill", () => {
     expect(skill).toContain("`id:<thread> project:<project>`");
     expect(skill).not.toContain("repo:<repo>");
 
+    // The searches are full text and return pages of unrelated threads, so every
+    // one is paged and only exact title matches are kept.
+    expect(skill).toContain("page each one with `cursor` until the results are exhausted");
+    expect(skill).toContain("keep only exact title matches");
+
     // A holding thread proves which factory owns it after its schedule is gone.
-    // The marker is compared with a verbatim quote, because the status preview is
-    // truncated and the reader otherwise paraphrases.
+    // The marker is compared with a verbatim quote in a fence, because the status
+    // preview is truncated and the reader otherwise paraphrases around a quote.
     expect(skill).toContain(
       "This thread holds the `automation: <name>` schedule of the `<factory>` factory for metafab automations sync. Do nothing and end.",
     );
-    expect(skill).toContain("asking it to quote the first message verbatim");
-    expect(skill).toContain("compared with that quote exactly");
+    expect(skill).toContain("asking for the first message verbatim in a fenced block");
+    expect(skill).toContain("compare that block's contents exactly with the marker");
     expect(skill).toContain("cuts its preview at about 349 bytes");
     expect(skill).toContain("Run the factory automation `<name>` from the `<factory>` factory.");
     expect(skill).toContain(
@@ -503,9 +508,13 @@ describe("built-in metafab-automations skill", () => {
     // Step 4 finds an empty holding thread anywhere in the project, not only under the parent.
     expect(skill).toContain("wherever it sits");
 
+    // A thread with no schedule answers null, or the text "null" seen through code_exec.
+    expect(skill).toContain("or the text `null`, which means the thread holds no schedule");
+
     // Step 6's three retire cases, the archive order, and the source thread a
     // thread was started from.
     expect(skill).toContain("When `get_schedule` with the thread alone is not null");
+    expect(skill).toContain("(nor the text `null`)");
     expect(skill).toContain("has a run in progress");
     expect(skill).toContain("archive each unarchived child");
     expect(skill).toContain(
@@ -517,10 +526,11 @@ describe("built-in metafab-automations skill", () => {
     expect(skill).not.toContain("stop_running_turn");
     expect(skill).not.toContain("keep_child_threads");
 
-    // The report lines a person reads.
+    // The report lines a person reads; `moved` is only step 3.4's moves.
     expect(skill).toContain("`left alone: <title>`");
     expect(skill).toContain("`kept:");
     expect(skill).toContain("`no changes`");
+    expect(skill).toContain("`moved` names only the holding threads step 3.4 moved");
 
     // The rules, and what an unattended run is allowed to do.
     expect(skill).toContain("### Rules");
