@@ -3,6 +3,7 @@ import type { Problem } from "../../errors.js";
 import type { Automations } from "../automations/types.js";
 import type { Condition } from "../env/condition.js";
 import type { EnvVariable } from "../env/types.js";
+import type { FactoryFormat } from "./format.js";
 
 export interface Factory {
   root: string;
@@ -16,7 +17,7 @@ export interface Factory {
 }
 
 export interface FactoryYaml {
-  format: 1 | 2;
+  format: FactoryFormat;
   name: string;
   description?: string;
   pipeline: PipelineEntry[];
