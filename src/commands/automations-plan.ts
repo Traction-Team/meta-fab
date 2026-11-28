@@ -8,12 +8,13 @@ import {
   badBranch,
   missingAccount,
   missingAmpAccount,
-  needsFormatTwo,
+  needsFormat,
   noTrunk,
 } from "../core/automations/problems.js";
 import { defaultTrunk, isBranchName } from "../core/automations/stub.js";
 import { findFactory } from "../core/discovery.js";
 import { loadFactory } from "../core/factory/index.js";
+import { supportsFeature } from "../core/factory/format.js";
 import type { Factory } from "../core/factory/types.js";
 import { ExitCode } from "../errors.js";
 import type { Problem } from "../errors.js";
@@ -132,7 +133,7 @@ async function runPlan(context: CommandContext): Promise<CommandResult> {
 
   const location = await findFactory(context.cwd, { command: COMMAND });
   const factory = await loadFactory(location.root);
-  if (factory.factoryYaml?.format !== 2) return failed([needsFormatTwo()]);
+  if (!supportsFeature(factory.factoryYaml?.format, "automations")) return failed([needsFormat("automations")]);
 
   const owner = await account(target, factory.root);
   if (owner === undefined) {

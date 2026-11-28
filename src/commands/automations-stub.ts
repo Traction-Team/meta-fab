@@ -1,7 +1,7 @@
 import {
   badBranch,
   missingAutomation,
-  needsFormatTwo,
+  needsFormat,
   noTrunk,
   unknownTarget,
 } from "../core/automations/problems.js";
@@ -10,6 +10,7 @@ import { TARGETS } from "../core/automations/types.js";
 import type { Target } from "../core/automations/types.js";
 import { findFactory } from "../core/discovery.js";
 import { loadFactory } from "../core/factory/index.js";
+import { supportsFeature } from "../core/factory/format.js";
 import { ExitCode } from "../errors.js";
 import type { Problem } from "../errors.js";
 import { ask } from "../input.js";
@@ -69,7 +70,7 @@ async function runStub(context: CommandContext): Promise<CommandResult> {
   const location = await findFactory(context.cwd, { command: COMMAND });
   const factory = await loadFactory(location.root);
   const yaml = factory.factoryYaml;
-  if (yaml === undefined || yaml.format !== 2) return failed([needsFormatTwo()]);
+  if (yaml === undefined || !supportsFeature(yaml.format, "automations")) return failed([needsFormat("automations")]);
 
   const automation = factory.automations?.list.find((entry) => entry.name === name);
   if (automation === undefined) return failed([missingAutomation(name)]);

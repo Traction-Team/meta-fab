@@ -4,6 +4,7 @@ import type { Problem } from "../../errors.js";
 import { didYouMean } from "../../util/suggest.js";
 import { toLF } from "../../util/text.js";
 import { collectSkillFiles, textContent } from "../build/skill.js";
+import { supportsFeature } from "../factory/format.js";
 import type { Factory } from "../factory/types.js";
 import { conditionVariables } from "./condition.js";
 import { directiveLines, parseMarkdown } from "./directives.js";
@@ -71,7 +72,7 @@ export async function environmentProblems(factory: Factory): Promise<Problem[]> 
     text: string,
     frontmatter: boolean,
   ): Promise<MarkdownDocument | undefined> => {
-    if (format === 1) {
+    if (!supportsFeature(format, "directives")) {
       const lines = directiveLines(text);
       if (lines.length > 0) {
         problems.push({
@@ -186,7 +187,7 @@ export async function environmentProblems(factory: Factory): Promise<Problem[]> 
     }
   }
 
-  if (format === 2) problems.push(...conditionalSkillProblems(factory));
+  if (supportsFeature(format, "skills")) problems.push(...conditionalSkillProblems(factory));
 
   return dedupeProblems(problems);
 }
