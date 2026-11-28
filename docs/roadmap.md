@@ -91,7 +91,7 @@ A factory declares work that runs on its own, and Metafab registers it in the ha
 
 A workflow can be a plain Markdown file, `.factory/workflows/<name>.md` or `<name>/workflow.md`, that agents read from `.factory/` instead of loading as a skill; only `SKILL.md` installs as a skill. Root `AGENTS.md` shows the factory layout and a table of every workflow. 2.021 to 2.025 are approved (2026-11-28); 2.025 stays `draft` until 2.1.0 is on npm.
 
-- [ ] [2.021 One format helper](plans/2.021-format-helper.md): the known formats and each feature's minimum format in one module; no behaviour change
+- [x] [2.021 One format helper](plans/2.021-format-helper.md): the known formats and each feature's minimum format in one module; no behaviour change
 - [ ] [2.022 Workflow files](plans/2.022-workflow-files.md): `format: 3`, `workflows/<name>.md` and `workflows/<name>/workflow.md`, never installed, checked like skills; `create --skill`
 - [ ] [2.023 Workflows in root AGENTS.md](plans/2.023-agents-md-workflows.md): the layout tree and a name, file and when-to-use table; `agents-md: { workflows: false }` turns it off
 - [ ] [2.024 Release 2.1.0](plans/2.024-release-2-1-0.md): `@seasb/metafab@2.1.0` under `latest`
