@@ -7,10 +7,11 @@ import {
   prepareOrcaSync,
 } from "../core/automations/orca.js";
 import type { OrcaSyncResult } from "../core/automations/orca.js";
-import { badBranch, missingAccount, needsFormatTwo, noTrunk } from "../core/automations/problems.js";
+import { badBranch, missingAccount, needsFormat, noTrunk } from "../core/automations/problems.js";
 import { defaultTrunk, isBranchName } from "../core/automations/stub.js";
 import { findFactory } from "../core/discovery.js";
 import { loadFactory } from "../core/factory/index.js";
+import { supportsFeature } from "../core/factory/format.js";
 import { ExitCode } from "../errors.js";
 import type { Problem } from "../errors.js";
 import type { CommandResult } from "../output.js";
@@ -77,7 +78,7 @@ async function runSync(context: CommandContext): Promise<CommandResult> {
 
   const location = await findFactory(context.cwd, { command: COMMAND });
   const factory = await loadFactory(location.root);
-  if (factory.factoryYaml?.format !== 2) return failed([needsFormatTwo()]);
+  if (!supportsFeature(factory.factoryYaml?.format, "automations")) return failed([needsFormat("automations")]);
 
   const owner = await account("orca", factory.root);
   if (owner === undefined) return failed([missingAccount("orca")]);

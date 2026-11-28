@@ -16,6 +16,7 @@ import type { Condition } from "../env/condition.js";
 import { parseEnvField } from "../env/declarations.js";
 import { MAX_COMBINATIONS, combinations } from "../env/scenarios.js";
 import type { EnvVariable } from "../env/types.js";
+import { FORMAT_FEATURES, supportsFeature } from "./format.js";
 import type { FactoryFormat } from "./format.js";
 import type { FactoryYaml, PipelineEntry, Requirement, SkillCondition } from "./types.js";
 import {
@@ -484,13 +485,13 @@ export function parseSkillsField(
 ): SkillCondition[] {
   const node = resolveNode(field.node, parsed.document);
 
-  if (format === 1) {
+  if (format !== undefined && !supportsFeature(format, "skills")) {
     problems.push({
       level: "error",
       file,
       line: field.line,
-      message: '"skills" needs format: 2',
-      fix: "Set format: 2",
+      message: `"skills" needs format: ${FORMAT_FEATURES.skills}`,
+      fix: `Set format: ${FORMAT_FEATURES.skills}`,
     });
   }
 
