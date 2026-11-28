@@ -15,9 +15,9 @@ Installed skill directories are generated output and are ignored by Git. Root `A
 | Standing instructions and pipeline | Generated block in root `AGENTS.md` | All targets |
 | `@AGENTS.md` import | Root `CLAUDE.md`, only when the file already exists | `claude` |
 | Built-in `metafab` skill | Each selected skill directory | All targets unless disabled |
-| Built-in `metafab-automations` skill | Each selected skill directory | All targets, in a format 2 factory with at least one automation, unless disabled |
+| Built-in `metafab-automations` skill | Each selected skill directory | All targets, in a format 2 or later factory with at least one automation, unless disabled |
 
-A factory skill is any directory below `.factory/` that contains `SKILL.md`.
+A factory skill is any directory below `.factory/` that contains `SKILL.md`. A format 3 workflow file, `workflows/<name>.md` or `workflows/<name>/workflow.md`, is not a skill: `build` installs nothing for it, and agents read it in `.factory/`.
 
 Metafab writes one installed entry for each unique destination. Version 1 has two skill destinations. Installation means generating files in these locations; Metafab does not invoke the tools or verify their runtime behaviour:
 
@@ -129,10 +129,10 @@ For each factory skill, `build` performs these steps:
 
 1. Copy the skill directory, including all supporting files.
 2. Keep the frontmatter unchanged.
-3. In a format 2 factory, render every `.md` file, and `SKILL.md` below its frontmatter, for the [selection](environments.md#rendering), replacing each [import](environments.md#import) with the imported body.
+3. In a format 2 or later factory, render every `.md` file, and `SKILL.md` below its frontmatter, for the [selection](environments.md#rendering), replacing each [import](environments.md#import) with the imported body.
 4. Add a generated-file comment after the frontmatter, and for a skill that [applies only in some environments](environments.md#conditional-skills), the line `**Applies only <label>.**` after it.
 
-A format 2 factory does not install a skill whose condition is false for the selection.
+A format 2 or later factory does not install a skill whose condition is false for the selection.
 
 Agent tools use a flat skill namespace. A nested skill such as `.factory/review/security/` installs as `security`. All skill names must therefore be unique across the factory.
 
@@ -220,7 +220,7 @@ Metafab applies these rules to the block:
 5. It does not list workflows or skills. Their installed skill directories and `description` fields provide the discovery metadata expected by agent tools.
 6. It includes the pipeline only when `factory.yaml` defines one.
 7. It warns when the generated block exceeds 300 lines.
-8. In a format 2 factory, it renders `.factory/AGENTS.md` for every declared value of every variable, whatever the selection, and labels each block that does not apply to every value ([Environments](environments.md#root-agentsmd)).
+8. In a format 2 or later factory, it renders `.factory/AGENTS.md` for every declared value of every variable, whatever the selection, and labels each block that does not apply to every value ([Environments](environments.md#root-agentsmd)).
 
 The pipeline is the only part of the factory that is not represented by individual skills. It is therefore the only factory content that the block adds beyond `.factory/AGENTS.md`. A factory that wants a table of its workflows writes one in `.factory/AGENTS.md`.
 
@@ -271,7 +271,7 @@ The installed copies carry the generated-file comment, with the CLI version that
 
 ## Built-in `metafab-automations` skill
 
-In a format 2 factory with at least one automation, `build` also installs `metafab-automations`. It tells an agent how to run `metafab automations sync orca` and how to apply `metafab automations plan amp --json` with Amp's schedule and thread tools.
+In a format 2 or later factory with at least one automation, `build` also installs `metafab-automations`. It tells an agent how to run `metafab automations sync orca` and how to apply `metafab automations plan amp --json` with Amp's schedule and thread tools.
 
 `metafab-skill: false` turns off both built-in skills, and the next `build` removes the installed copies.
 
