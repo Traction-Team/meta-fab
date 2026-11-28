@@ -1,6 +1,6 @@
 import { ExitCode, MetafabError } from "../errors.js";
 import { findFactory } from "../core/discovery.js";
-import { planCreate, validateDescription, writeCreatedSkill } from "../core/edit/index.js";
+import { planCreate, validateDescription, writeCreatedFile } from "../core/edit/index.js";
 import { ask } from "../input.js";
 import { normalizeProblemPath } from "../util/fs.js";
 import type { CommandResult } from "../output.js";
@@ -19,7 +19,7 @@ function argumentError(command: string, message: string): MetafabError {
         level: "error",
         file: normalizeProblemPath("metafab"),
         message,
-        fix: `Run metafab ${command} <path> [--description <text>]`,
+        fix: `Run metafab ${command} <path> [--description <text>] [--skill]`,
       },
     ],
   });
@@ -45,16 +45,23 @@ async function askDescription(context: CommandContext): Promise<string> {
 
 export const createCommand: CommandDefinition = {
   name: "create",
-  description: "Create a skill in the factory",
+  description: "Create a skill or workflow in the factory",
   usage: "metafab create <path> [--description <text>]",
   arguments: [
-    { name: "path", description: "Where the skill goes in .factory/, such as workflows/review-slice" },
+    {
+      name: "path",
+      description: "Where the skill or workflow goes in .factory/, such as workflows/review-slice",
+    },
   ],
   options: {
     description: {
       type: "string",
       value: "<text>",
       description: "The skill's description; asked for in a terminal when absent",
+    },
+    skill: {
+      type: "boolean",
+      description: "Write a SKILL.md that build installs, even where format 3 writes a workflow file",
     },
   },
   async run(context) {
@@ -64,19 +71,18 @@ export const createCommand: CommandDefinition = {
     }
 
     const { root } = await findFactory(context.cwd, { command: "create" });
-    const plan = await planCreate(root, input[0]!);
+    const plan = await planCreate(root, input[0]!, { skill: context.options.skill === true });
     const given = descriptionOption(context.options.description);
     const description = validateDescription(given ?? (await askDescription(context)));
-    await writeCreatedSkill(plan, description);
+    await writeCreatedFile(plan, description);
 
-    const file = `.factory/${plan.relDir}/SKILL.md`;
     const result: CommandResult = {
       ok: true,
       command: "create",
       exitCode: ExitCode.Ok,
       problems: [],
-      summary: `Created ${file}\nRun metafab build to install the change.`,
-      path: file,
+      summary: `Created ${plan.file}\nRun metafab build to install the change.`,
+      path: plan.file,
       name: plan.name,
       description,
     };

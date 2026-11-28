@@ -204,6 +204,47 @@ describe("stageFab", () => {
     expect(files).toContain(".factory/workflows/plan/SKILL.md");
   });
 
+  test("fails when publish.exclude removes a workflow file the pipeline names", async () => {
+    const target = await repo({
+      files: {
+        ".factory/factory.yaml": "format: 3\nname: demo\npipeline:\n  - a\n  - b\n",
+        ".factory/workflows/a.md": "---\ndescription: A.\n---\n\n# A\n",
+        ".factory/workflows/b/workflow.md": "---\ndescription: B.\n---\n\n# B\n",
+      },
+    });
+    const { factory } = await loadRepo(target);
+
+    const fileError = (await stageFab(factory, { exclude: ["workflows/a.md"] }).catch(
+      (failure: unknown) => failure,
+    )) as MetafabError;
+
+    expect(fileError.code).toBe("publish-excluded-workflow");
+    expect(fileError.problems).toEqual([
+      {
+        level: "error",
+        file: ".factory/factory.yaml",
+        line: 4,
+        message: 'Pipeline names excluded workflow "a"',
+        fix: 'Remove "workflows/a.md" from publish.exclude or the workflow from the pipeline',
+      },
+    ]);
+
+    const folderError = (await stageFab(factory, { exclude: ["workflows/b/**"] }).catch(
+      (failure: unknown) => failure,
+    )) as MetafabError;
+
+    expect(folderError.code).toBe("publish-excluded-workflow");
+    expect(folderError.problems).toEqual([
+      {
+        level: "error",
+        file: ".factory/factory.yaml",
+        line: 5,
+        message: 'Pipeline names excluded workflow "b"',
+        fix: 'Remove "workflows/b" from publish.exclude or the workflow from the pipeline',
+      },
+    ]);
+  });
+
   test("fails when publish.exclude would leave .factory/ empty", async () => {
     const target = await repo({
       files: { ".factory/factory.yaml": "format: 1\nname: demo\n" },
