@@ -157,10 +157,10 @@ Milestone 4 is a chain: each plan extends the parser, renderer or command the on
 Milestone 4.1 builds on the released environments work (2.011 to 2.014) and on 1.028's `cliLookup`, all merged. 2.019 changes `validate.ts`, `load.ts` and `types.ts` in `src/core/factory/`, as 2.001 does, so the two never run side by side; in roadmap order 2.019 goes first.
 
 ```text
-2.021 ── 2.022 ── 2.023 ── 2.024 ── v2.1.0 on npm ── 2.025
+2.020 ── 2.021 ── 2.022 ── 2.023 ── 2.024 ── v2.1.0 on npm ── 2.025
 ```
 
-Milestone 4.2 is a chain. 2.021, 2.022 and 2.023 change the factory model and build files that 2.020 and 2.001 also change (`types.ts`, `load.ts`, `validate.ts`, `build/plan.ts`), so none runs beside those. 2.025 stays `draft` until `v2.1.0` is on npm, like 2.018. The store, planned as 2.1.0 before, ships in a later minor.
+Milestone 4.2 is a chain stacked on 2.020 (decided 2026-11-28, while #51 takes small fixes). 2.021, 2.022 and 2.023 change the factory model and build files that 2.020 and 2.001 also change (`types.ts`, `load.ts`, `validate.ts`, `build/plan.ts`), so none runs beside those. 2.025 stays `draft` until `v2.1.0` is on npm, like 2.018. The store, planned as 2.1.0 before, ships in a later minor.
 
 ```text
 1.012 + 1.023 ── 2.011 ── 2.001 ── 2.002 ──┐
