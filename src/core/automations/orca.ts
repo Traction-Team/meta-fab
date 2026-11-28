@@ -24,24 +24,25 @@ export interface OrcaRunner {
 /** One automation as `orca automations list --json` reports it. */
 export interface OrcaAutomation {
   id: string;
-  title: string;
+  /** Orca's name for the automation, which sync sets to `automation: <name>`. */
+  name: string;
   prompt: string;
   /** The cron, as `--trigger` gave it. */
   rrule?: string;
   timezone?: string;
   agentId?: string;
   enabled?: boolean;
-  /** ISO 8601; the oldest of two registrations with one title is kept. */
-  createdAt?: string;
+  /** Epoch milliseconds; the oldest of two registrations with one name is kept. */
+  createdAt?: number;
   /** Where the automation runs; this is how a registration belongs to a repository. */
   runContext?: { path?: string };
-  /** `<mode>::<path>`, such as `worktree::/repo` or `main::/repo`. */
-  workspaceId?: string;
-  /** The workspace mode, when Orca reports it apart from `workspaceId`. */
+  /** `new_per_run` for a worktree run, `existing` for the main checkout. */
   workspaceMode?: string;
+  /** `<repoId>::<path>` for the main checkout, and null for a worktree. */
+  workspaceId?: string | null;
   baseBranch?: string;
-  /** Whether a worktree run runs the repository's setup. */
-  launchSetup?: boolean;
+  /** Whether a worktree run runs the repository's setup: `run` or `skip`. */
+  setupDecision?: string;
   /** Whether a run reuses its agent session; sync requires a fresh one. */
   reuseSession?: boolean;
 }
@@ -215,7 +216,8 @@ export async function readOrcaAutomations(run: OrcaRunner): Promise<OrcaAutomati
   } catch {
     throw orcaUnreadable();
   }
-  const automations = (parsed as { automations?: unknown } | undefined)?.automations;
+  const automations = (parsed as { result?: { automations?: unknown } } | undefined)?.result
+    ?.automations;
   if (!Array.isArray(automations)) throw orcaUnreadable();
   return automations as OrcaAutomation[];
 }
@@ -242,7 +244,7 @@ export async function planOrcaSync(input: {
     if (!samePath(entry.runContext?.path, repoRoot)) continue;
     const name = isManaged(entry, factoryName);
     if (name !== undefined) managed.push({ entry, name });
-    else if (entry.title.startsWith("automation: ")) leftAlone.push(entry.title);
+    else if (entry.name.startsWith("automation: ")) leftAlone.push(entry.name);
   }
 
   let agent = input.agent;
@@ -293,7 +295,7 @@ export async function planOrcaSync(input: {
     }
 
     if (workspaceMode(installedEntry) !== entry.checkout) {
-      // Orca cannot move an automation between workspace modes.
+      // A change between worktree and main removes the registration and creates it again.
       changes.push(removeChange(entry.name, installedEntry));
       changes.push(createChange(entry, agentId, repoRoot, trunk));
       continue;
@@ -325,7 +327,7 @@ export async function planOrcaSync(input: {
       if (installedEntry.baseBranch !== `origin/${trunk}`) {
         add("base branch", "--base-branch", `origin/${trunk}`);
       }
-      if (installedEntry.launchSetup !== true) {
+      if (installedEntry.setupDecision !== "run") {
         add("setup", "--setup", "run");
       }
     } else if (!samePath(workspacePath(installedEntry), repoRoot)) {
@@ -487,10 +489,9 @@ function removeChange(name: string, entry: OrcaAutomation): OrcaChange {
   return { kind: "remove", name, args: ["automations", "remove", entry.id], fields: [] };
 }
 
+/** Oldest first, in epoch milliseconds; a registration without one counts as oldest. */
 function byCreatedAt(left: OrcaAutomation, right: OrcaAutomation): number {
-  const first = left.createdAt ?? "";
-  const second = right.createdAt ?? "";
-  return first < second ? -1 : first > second ? 1 : 0;
+  return (left.createdAt ?? 0) - (right.createdAt ?? 0);
 }
 
 /** The cron with its fields joined by one space, for comparing with Orca's copy. */
@@ -502,24 +503,19 @@ function trimEnd(text: string): string {
   return text.replace(/\s+$/, "");
 }
 
-/** The path part of `workspaceId`, after `::`. */
+/** The path part of `workspaceId`, after `::`; a worktree entry has none. */
 function workspacePath(entry: OrcaAutomation): string | undefined {
   const id = entry.workspaceId;
-  if (id === undefined) return undefined;
+  if (typeof id !== "string") return undefined;
   const at = id.indexOf("::");
   return at === -1 ? undefined : id.slice(at + 2);
 }
 
-/** `worktree` or `main`, from the entry's own field or its `workspaceId`. */
+/** `worktree` or `main`, from the mode Orca reports for the run's workspace. */
 function workspaceMode(entry: OrcaAutomation): "worktree" | "main" | undefined {
-  if (entry.workspaceMode === "worktree" || entry.workspaceMode === "main") {
-    return entry.workspaceMode;
-  }
-  const id = entry.workspaceId;
-  if (id === undefined) return undefined;
-  const at = id.indexOf("::");
-  const mode = at === -1 ? id : id.slice(0, at);
-  return mode === "worktree" || mode === "main" ? mode : undefined;
+  if (entry.workspaceMode === "new_per_run") return "worktree";
+  if (entry.workspaceMode === "existing") return "main";
+  return undefined;
 }
 
 /** Two absolute paths name one checkout; letter case is ignored where the system ignores it. */
@@ -540,9 +536,44 @@ function errorFrom(problem: Problem): MetafabError {
   });
 }
 
-function orcaFailure(result: { exitCode: number; stderr: string }): MetafabError {
-  const message =
-    result.stderr.trim() === "" ? `orca exited with code ${result.exitCode}` : result.stderr.trim();
+/**
+ * Orca's message for a failed call. With `--json` it writes the error to
+ * stdout and leaves stderr empty, so the parsed `error.message`, or else the
+ * raw text, stands in for a missing stderr.
+ */
+function orcaFailureMessage(result: {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+}): string {
+  const stderr = result.stderr.trim();
+  if (stderr !== "") return stderr;
+
+  const stdout = result.stdout.trim();
+  if (stdout === "") return `orca exited with code ${result.exitCode}`;
+  try {
+    const parsed = JSON.parse(stdout) as { error?: unknown; message?: unknown };
+    const error = parsed.error;
+    if (typeof error === "string" && error.trim() !== "") return error.trim();
+    if (error !== null && typeof error === "object") {
+      const message = (error as { message?: unknown }).message;
+      if (typeof message === "string" && message.trim() !== "") return message.trim();
+    }
+    if (typeof parsed.message === "string" && parsed.message.trim() !== "") {
+      return parsed.message.trim();
+    }
+  } catch {
+    // Not JSON, so the raw text is Orca's message.
+  }
+  return stdout;
+}
+
+function orcaFailure(result: {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+}): MetafabError {
+  const message = orcaFailureMessage(result);
   return new MetafabError(message, {
     exitCode: ExitCode.Failed,
     code: "orca-failed",

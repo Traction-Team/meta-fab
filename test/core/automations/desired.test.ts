@@ -110,31 +110,31 @@ describe("isManaged", () => {
     `${stubMarker(name, factory)}\n\n1. Do the work.\n`;
 
   test("names the automation a matching title and marker belong to", () => {
-    expect(isManaged({ title: "automation: intake", prompt: prompt("intake", "dragonfly") }, "dragonfly")).toBe(
+    expect(isManaged({ name: "automation: intake", prompt: prompt("intake", "dragonfly") }, "dragonfly")).toBe(
       "intake",
     );
   });
 
   test("refuses a marker that names another factory", () => {
     expect(
-      isManaged({ title: "automation: intake", prompt: prompt("intake", "dragonfly") }, "other"),
+      isManaged({ name: "automation: intake", prompt: prompt("intake", "dragonfly") }, "other"),
     ).toBeUndefined();
   });
 
   test("refuses a first line that differs by one word", () => {
     const wrong = `${stubMarker("intake", "dragonfly").replace("Run the", "Start the")}\n\nDo it.\n`;
-    expect(isManaged({ title: "automation: intake", prompt: wrong }, "dragonfly")).toBeUndefined();
+    expect(isManaged({ name: "automation: intake", prompt: wrong }, "dragonfly")).toBeUndefined();
   });
 
   test("refuses a title for another name", () => {
     expect(
-      isManaged({ title: "automation: other", prompt: prompt("intake", "dragonfly") }, "dragonfly"),
+      isManaged({ name: "automation: other", prompt: prompt("intake", "dragonfly") }, "dragonfly"),
     ).toBeUndefined();
   });
 
   test("refuses a title that is not an automation's", () => {
     expect(
-      isManaged({ title: "intake", prompt: prompt("intake", "dragonfly") }, "dragonfly"),
+      isManaged({ name: "intake", prompt: prompt("intake", "dragonfly") }, "dragonfly"),
     ).toBeUndefined();
   });
 });

@@ -107,15 +107,15 @@ export async function desiredSet(
 
 /**
  * The automation name a registration is managed for, or undefined when it is
- * not this factory's: the title must be `automation: <name>`, and the prompt's
+ * not this factory's: its name must be `automation: <name>`, and the prompt's
  * first line must be the marker for that name and factory.
  */
 export function isManaged(
-  entry: { title: string; prompt: string },
+  entry: { name: string; prompt: string },
   factoryName: string,
 ): string | undefined {
-  if (!entry.title.startsWith(TITLE_PREFIX)) return undefined;
-  const name = entry.title.slice(TITLE_PREFIX.length);
+  if (!entry.name.startsWith(TITLE_PREFIX)) return undefined;
+  const name = entry.name.slice(TITLE_PREFIX.length);
   if (name === "") return undefined;
   const firstLine = toLF(entry.prompt).split("\n")[0] ?? "";
   return firstLine === stubMarker(name, factoryName) ? name : undefined;
