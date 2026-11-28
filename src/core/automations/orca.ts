@@ -64,6 +64,8 @@ export interface OrcaPlan {
   leftAlone: string[];
   /** The agent the planned registrations use. */
   agent: string;
+  /** The main checkout the registrations name, for a `repo_not_found` fix. */
+  repoRoot: string;
 }
 
 export interface OrcaSyncResult {
@@ -206,9 +208,12 @@ async function realPath(target: string): Promise<string> {
 }
 
 /** Reads the installed automations, or throws with Orca's message and fix. */
-export async function readOrcaAutomations(run: OrcaRunner): Promise<OrcaAutomation[]> {
+export async function readOrcaAutomations(
+  run: OrcaRunner,
+  repoRoot: string,
+): Promise<OrcaAutomation[]> {
   const result = await run(["automations", "list"]);
-  if (result.exitCode !== 0) throw orcaFailure(result);
+  if (result.exitCode !== 0) throw orcaFailure(result, repoRoot);
 
   let parsed: unknown;
   try {
@@ -365,13 +370,14 @@ export async function planOrcaSync(input: {
     }
   }
 
-  return { changes, unchanged, leftAlone, agent: agentId };
+  return { changes, unchanged, leftAlone, agent: agentId, repoRoot };
 }
 
 /** Runs the changes in plan order, stopping at the first call that fails. */
 export async function applyOrcaSync(
   changes: OrcaChange[],
   run: OrcaRunner,
+  repoRoot: string,
 ): Promise<OrcaSyncResult> {
   const result: OrcaSyncResult = {
     created: [],
@@ -387,7 +393,7 @@ export async function applyOrcaSync(
     try {
       const answer = await run(change.args);
       if (answer.exitCode !== 0) {
-        result.failure = failureOf(orcaFailure(answer));
+        result.failure = failureOf(orcaFailure(answer, repoRoot));
         return result;
       }
     } catch (error) {
@@ -422,7 +428,7 @@ export async function prepareOrcaSync(input: {
   const main = await mainCheckout(input.factory);
   if (main === undefined) throw errorFrom(noMainCheckout());
 
-  const installed = await readOrcaAutomations(input.run);
+  const installed = await readOrcaAutomations(input.run, main);
   const plan = await planOrcaSync({
     desired,
     installed,
@@ -568,12 +574,32 @@ function orcaFailureMessage(result: {
   return stdout;
 }
 
-function orcaFailure(result: {
-  exitCode: number;
-  stdout: string;
-  stderr: string;
-}): MetafabError {
+/** Orca's error code, as its `--json` answer writes it on stdout. */
+function orcaErrorCode(stdout: string): string | undefined {
+  try {
+    const parsed = JSON.parse(stdout) as { code?: unknown };
+    return typeof parsed.code === "string" ? parsed.code : undefined;
+  } catch {
+    // Not JSON, so there is no code.
+    return undefined;
+  }
+}
+
+function orcaFailure(
+  result: {
+    exitCode: number;
+    stdout: string;
+    stderr: string;
+  },
+  repoRoot: string,
+): MetafabError {
   const message = orcaFailureMessage(result);
+  // A repository Orca has never seen needs adding before a create can work, so
+  // its fix names the main checkout rather than asking for Orca to be started.
+  const fix =
+    orcaErrorCode(result.stdout) === "repo_not_found"
+      ? `Run orca repo add --path ${repoRoot}, then run the sync again`
+      : "Start Orca, then run the sync again";
   return new MetafabError(message, {
     exitCode: ExitCode.Failed,
     code: "orca-failed",
@@ -582,7 +608,7 @@ function orcaFailure(result: {
         level: "error",
         file: normalizeProblemPath("metafab"),
         message,
-        fix: "Start Orca, then run the sync again",
+        fix,
       },
     ],
   });
