@@ -4,6 +4,5 @@ git-hooks: true
 # Written by metafab import. Do not edit.
 upstream:
   source: github:Traction-Team/fab-basic
-  requested: ^0.2.0
-  version: 0.2.1
-  commit: 740c101d2b817198a5eb354880d005be0c46aa92
+  requested: feat/workflow-files
+  commit: 68a5810e5437932f56f179420bf046bc7eadb391
