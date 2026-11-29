@@ -96,7 +96,7 @@ A workflow can be a plain Markdown file, `.factory/workflows/<name>.md` or `<nam
 - [x] [2.023 Workflows in root AGENTS.md](plans/2.023-agents-md-workflows.md): the layout tree and a name, file and when-to-use table; `agents-md: { workflows: false }` turns it off
 - [x] [2.024 Release 2.1.0](plans/2.024-release-2-1-0.md): `@seasb/metafab@2.1.0` under `latest`
 - [x] [2.025 Use workflow files](plans/2.025-use-workflow-files.md): fab-basic 0.3 renames its workflows to plain files and drops its own table; this repository updates to it
-- [ ] [2.026 Release 2.1.1](plans/2.026-release-2-1-1.md): `@seasb/metafab@2.1.1` under `latest`, and 2.0.0-next.1, 2.0.0 and 2.1.0 deprecated
+- [ ] [2.027 Release 2.1.1](plans/2.027-release-2-1-1.md): `@seasb/metafab@2.1.1` under `latest`, and 2.0.0-next.1, 2.0.0 and 2.1.0 deprecated
 
 ## Milestone 5: Store (version 2.x, draft plans)
 
@@ -189,7 +189,7 @@ Record answered questions here with the date and the commit that applied them.
 
 | Date | Decision | Applied in |
 | --- | --- | --- |
-| 2026-11-29 | Release `main` as 2.1.1 and deprecate 2.0.0-next.1, 2.0.0 and 2.1.0, which carry a retired project name; no unpublish (Sebastian) | [2.026](plans/2.026-release-2-1-1.md) |
+| 2026-11-29 | Release `main` as 2.1.1 and deprecate 2.0.0-next.1, 2.0.0 and 2.1.0, which carry a retired project name; no unpublish (Sebastian) | [2.027](plans/2.027-release-2-1-1.md) |
 | 2026-11-28 | Approve workflow files: `workflows/<name>.md` and `workflows/<name>/workflow.md` under `format: 3`, read in place from `.factory/` and never installed, while every `SKILL.md` still installs; a generated Workflows section in root `AGENTS.md` (layout, how to read directives, name/file/when table), off with `agents-md: { workflows: false }`; one format helper first; released as 2.1.0, so the store moves to a later minor | [2.021](plans/2.021-format-helper.md) to [2.025](plans/2.025-use-workflow-files.md) |
 | 2026-11-27 | Approve the automations direction: a slim `automation.md` (`owner`, `enabled`, `checkout`, `triggers`, prose body), a registered stub that renders the prompt at run time, harness text in `run.md` with env directives, `sync orca` through the Orca CLI, and `plan amp` applied by the built-in `metafab-automations` skill. Planned as 2.019 and 2.020, because 2.017 and 2.018 became the 2.0.0 release | [Automations](specs/automations.md), [2.019](plans/2.019-automations-format-and-prompt.md), [2.020](plans/2.020-automations-sync.md) |
 | 2026-11-24 | Release 2.0.0 now with environments and the v1 fixes; the store ships as 2.1.0. 2.0.0's unknown-field fix names upgrading Metafab. The checks in real OpenCode and Claude Code sessions do not gate the release, and the open 1.x intake bugs go to 2.0.x | [2.017](plans/2.017-release-2-0-0.md), [2.018](plans/2.018-use-metafab-2.md) |
