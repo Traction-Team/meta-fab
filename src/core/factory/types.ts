@@ -13,9 +13,17 @@ export interface Factory {
   skills: Skill[];
   /** Every workflow, sorted by name: each workflow file, and each workflow skill. */
   workflows: Workflow[];
+  /** The non-dot entries directly in `.factory/`, sorted by name. */
+  topLevel: FactoryEntry[];
   /** Format 2: what `.factory/automations/` holds; absent in format 1. */
   automations?: Automations;
   problems: Problem[];
+}
+
+/** An entry directly in `.factory/`, for the layout the root block shows. */
+export interface FactoryEntry {
+  name: string;
+  directory: boolean;
 }
 
 export interface FactoryYaml {
