@@ -237,11 +237,17 @@ export async function runImport(options: ImportOptions): Promise<ImportReport> {
     });
     const targets = selectedTargets(selection);
 
+    // The fetch validated the fab, so loading it only reads its names and
+    // requirements. Its workflow names join the adoption preflight: a workflow
+    // is not a file the copy replaces, so an adopted skill of that name would
+    // clash only after the moves and the copy.
+    const fetchedFactory = await loadFactory(path.dirname(fetched.factoryDir));
     const factory = hasFactory ? await loadFactory(root) : undefined;
     const plan: AdoptionPlan = await planAdoption(
       root,
       destinations(targets).map((destination) => destination.directory),
       factory,
+      fetchedFactory.workflows.map((workflow) => workflow.name),
     );
     assertAdoptionAllowed(plan);
 
@@ -257,7 +263,6 @@ export async function runImport(options: ImportOptions): Promise<ImportReport> {
     // The fetch validated the fab, so rules 12 and 13 hold for these entries.
     // Inspection only reads: nothing outside `.factory/` changes before the
     // consent below is complete.
-    const fetchedFactory = await loadFactory(path.dirname(fetched.factoryDir));
     const inspected: RequirementResult[] = [];
     for (const requirement of fetchedFactory.factoryYaml?.requires ?? []) {
       inspected.push(await inspectRequirement(root, requirement));
