@@ -107,6 +107,8 @@ The pipeline in `factory.yaml` is the order work moves through the workflows. Ad
 
 Only workflows can appear in the pipeline. A `stop` entry names the person who acts and what they decide, for example `review-slice: { stop: The code owner approves the PR }`. The generated `AGENTS.md` tells an agent to stop there.
 
+The root `AGENTS.md` block also has a Workflows section: the layout of `.factory/`, how to read a workflow file, and one row per workflow with its file and description, so an agent learns that a workflow file exists even though it is not installed as a skill. The rows follow pipeline order, then the other workflows by name. Set `agents-md: { workflows: false }` in `.factory/metafab.yaml` to leave the section out; the block then keeps the pipeline only.
+
 ## Build after an edit
 
 Run `metafab build` after every change to `.factory/`. It writes the root `AGENTS.md` block, the `CLAUDE.md` import block, the `.gitignore` block, and the installed skills for the targets in `.factory/metafab.yaml`. With `git-hooks: true`, the installed Git hooks also run it after a checkout, merge, or rebase.

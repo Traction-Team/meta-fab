@@ -16,7 +16,14 @@ import {
 import { classifySource, sourceProblem } from "./source.js";
 import { TARGETS } from "./types.js";
 
-export const TOP_LEVEL_KEYS = ["agents", "metafab-skill", "git-hooks", "publish", "upstream"] as const;
+export const TOP_LEVEL_KEYS = [
+  "agents",
+  "metafab-skill",
+  "git-hooks",
+  "agents-md",
+  "publish",
+  "upstream",
+] as const;
 export const PUBLISH_KEYS = [
   "name",
   "git",
@@ -30,10 +37,12 @@ export const PUBLISH_KEYS = [
   "exclude",
 ] as const;
 export const UPSTREAM_KEYS = ["source", "requested", "version", "commit"] as const;
+export const AGENTS_MD_KEYS = ["workflows"] as const;
 
 const TOP_LEVEL = new Set<string>(TOP_LEVEL_KEYS);
 const PUBLISH = new Set<string>(PUBLISH_KEYS);
 const UPSTREAM = new Set<string>(UPSTREAM_KEYS);
+const AGENTS_MD = new Set<string>(AGENTS_MD_KEYS);
 const TARGET_SET = new Set<string>(TARGETS);
 
 /** The fix for an `agents` value that is not `all` or a list of target names. */
@@ -292,6 +301,30 @@ function validateGitHooks(report: Report, entries: Map<string, Pair>, doc: Docum
   }
 }
 
+function validateAgentsMd(report: Report, map: YAMLMap, doc: Document): void {
+  const entries = mapEntries(map);
+
+  for (const pair of map.items) {
+    const key = isScalar(pair.key) ? pair.key.value : undefined;
+    if (typeof key !== "string" || !AGENTS_MD.has(key)) {
+      reportUnknownKey(report, pair, "agents-md", AGENTS_MD_KEYS);
+    }
+  }
+
+  const workflows = entries.get("workflows");
+  if (workflows === undefined) return;
+
+  const value = resolvedNode(workflows.value, doc);
+  if (!isScalar(value) || typeof value.value !== "boolean") {
+    report(
+      "error",
+      `"agents-md.workflows" must be a boolean.`,
+      pairNode(workflows),
+      `Set "agents-md.workflows" to true or false`,
+    );
+  }
+}
+
 function validatePublish(
   report: Report,
   map: YAMLMap,
@@ -540,6 +573,20 @@ export function validateDocument(doc: Document, options: ValidateDocumentOptions
   validateAgents(report, entries, doc);
   validateMetafabSkill(report, entries, doc);
   validateGitHooks(report, entries, doc);
+
+  const agentsMd = entries.get("agents-md");
+  if (agentsMd !== undefined) {
+    const value = resolvedNode(agentsMd.value, doc);
+    // `agents-md:` with no value means the defaults, like `agents-md: {}`.
+    const empty = isScalar(value) && value.value === null;
+    if (!empty) {
+      if (!isMap(value)) {
+        report("error", `"agents-md" must be a map.`, pairNode(agentsMd), `Write "agents-md" as a map of keys`);
+      } else {
+        validateAgentsMd(report, value, doc);
+      }
+    }
+  }
 
   const publish = entries.get("publish");
   if (publish !== undefined) {

@@ -10,7 +10,7 @@ import { parseFactoryYaml } from "./factory-yaml.js";
 import { FORMAT_FEATURES, supportsFeature } from "./format.js";
 import { descriptionLine } from "./lines.js";
 import { requirementTemplateProblems } from "./requires.js";
-import type { Factory, Skill, Workflow } from "./types.js";
+import type { Factory, FactoryEntry, Skill, Workflow } from "./types.js";
 import { rule8PipelineWorkflows, skillFile, validateFactory } from "./validate.js";
 
 interface ReadTextResult {
@@ -55,7 +55,15 @@ async function readTextFile(target: string, file: string): Promise<ReadTextResul
 export async function loadFactory(root: string): Promise<Factory> {
   const absoluteRoot = path.resolve(root);
   const dir = path.join(absoluteRoot, ".factory");
-  const factory: Factory = { root: absoluteRoot, dir, skills: [], workflows: [], problems: [] };
+  const topLevel = await topLevelEntries(dir);
+  const factory: Factory = {
+    root: absoluteRoot,
+    dir,
+    skills: [],
+    workflows: [],
+    topLevel,
+    problems: [],
+  };
 
   // `factory.yaml` is read first because its format decides whether discovery
   // skips `automations/`. Its problems are reported below in the order this
@@ -120,6 +128,23 @@ export async function loadFactory(root: string): Promise<Factory> {
 
   factory.problems.push(...(await environmentProblems(factory)));
   return factory;
+}
+
+/**
+ * The non-dot entries directly in `.factory/`, sorted by name: what the root
+ * block's layout tree shows. A missing or unreadable `.factory/` is discovery's
+ * problem to report, so it gives no entries here.
+ */
+async function topLevelEntries(factoryDir: string): Promise<FactoryEntry[]> {
+  try {
+    const entries = await readdirTyped(factoryDir);
+    return entries
+      .filter((entry) => !entry.name.startsWith("."))
+      .map((entry) => ({ name: entry.name, directory: entry.isDirectory() }))
+      .sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0));
+  } catch {
+    return [];
+  }
 }
 
 /** True when `.factory/automations/` holds anything but dot entries. */

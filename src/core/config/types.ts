@@ -28,6 +28,11 @@ export interface Destination {
   targets: Target[];
 }
 
+/** The `agents-md` map: what the generated root `AGENTS.md` block holds. */
+export interface AgentsMdConfig {
+  workflows: boolean;
+}
+
 export interface Config {
   agents: Target[];
   agentsRaw: "all" | Target[] | undefined;
@@ -36,6 +41,7 @@ export interface Config {
   gitHooksRaw: boolean | undefined;
   /** True when the file contains a `git-hooks` key, whatever its value. */
   gitHooksPresent: boolean;
+  agentsMd: AgentsMdConfig;
   publish?: PublishConfig;
   upstream?: UpstreamEntry;
   doc: Document;
