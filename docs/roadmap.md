@@ -94,7 +94,7 @@ A workflow can be a plain Markdown file, `.factory/workflows/<name>.md` or `<nam
 - [x] [2.021 One format helper](plans/2.021-format-helper.md): the known formats and each feature's minimum format in one module; no behaviour change
 - [x] [2.022 Workflow files](plans/2.022-workflow-files.md): `format: 3`, `workflows/<name>.md` and `workflows/<name>/workflow.md`, never installed, checked like skills; `create --skill`
 - [x] [2.023 Workflows in root AGENTS.md](plans/2.023-agents-md-workflows.md): the layout tree and a name, file and when-to-use table; `agents-md: { workflows: false }` turns it off
-- [ ] [2.024 Release 2.1.0](plans/2.024-release-2-1-0.md): `@seasb/metafab@2.1.0` under `latest`
+- [x] [2.024 Release 2.1.0](plans/2.024-release-2-1-0.md): `@seasb/metafab@2.1.0` under `latest`
 - [ ] [2.025 Use workflow files](plans/2.025-use-workflow-files.md): fab-basic 0.3 renames its workflows to plain files and drops its own table; this repository updates to it
 
 ## Milestone 5: Store (version 2.x, draft plans)
