@@ -572,6 +572,43 @@ describe("rule 11: upstream requirements", () => {
   });
 });
 
+describe("agents-md", () => {
+  test("accepts workflows: false", () => {
+    const config = parseConfig("agents-md:\n  workflows: false\n");
+
+    expect(config.problems).toEqual([]);
+    expect(config.agentsMd).toEqual({ workflows: false });
+  });
+
+  const cases: [string, number, string, string][] = [
+    ["agents-md: true\n", 1, `"agents-md" must be a map.`, `Write "agents-md" as a map of keys`],
+    [
+      "agents-md:\n  workflows: 'no'\n",
+      2,
+      `"agents-md.workflows" must be a boolean.`,
+      `Set "agents-md.workflows" to true or false`,
+    ],
+    [
+      "agents-md:\n  workflow: false\n",
+      2,
+      `Unknown key "workflow" in "agents-md". Did you mean "workflows"?`,
+      `Did you mean "workflows"?`,
+    ],
+  ];
+
+  test.each(cases)("reports %j at line %i with a fix", (text, line, message, fix) => {
+    const config = parseConfig(text);
+
+    expect(config.problems).toHaveLength(1);
+    const problem = config.problems[0]!;
+    expect(problem.level).toBe("error");
+    expect(problem.file).toBe(CONFIG_FILE);
+    expect(problem.line).toBe(line);
+    expect(problem.message).toBe(message);
+    expect(problem.fix).toBe(fix);
+  });
+});
+
 describe("rule 3: wrong types", () => {
   test.each([
     ["metafab-skill: 'yes'\n", `"metafab-skill" must be a boolean.`],

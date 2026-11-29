@@ -1,4 +1,3 @@
-import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import {
@@ -9,6 +8,8 @@ import {
 } from "../../../src/core/build/index.js";
 import { loadFactory } from "../../../src/core/factory/index.js";
 import type { Factory } from "../../../src/core/factory/types.js";
+import { makeRepo } from "../../helpers/makeRepo.js";
+import type { RepoFiles } from "../../helpers/makeRepo.js";
 
 const FIXTURE = fileURLToPath(
   new URL("../../fixtures/build/mark4-like/source", import.meta.url),
@@ -20,6 +21,31 @@ const EXPECTED_BLOCK = `<!-- factory:start -->
 # Mark4 factory
 
 Build and review work in slices.
+
+## Workflows
+
+This repository's process lives in \`.factory/\`:
+
+\`\`\`text
+.factory/
+  AGENTS.md      standing instructions, above
+  factory.yaml   the pipeline, below
+  workflows/     how work moves: read the one that matches the request
+  skills/        reusable knowledge, installed as agent skills
+  review/
+\`\`\`
+
+When a request matches a workflow, read its file and follow it. A workflow that is also installed as a skill can be loaded as that skill.
+
+| Workflow | File | When to use it |
+| --- | --- | --- |
+| \`file-work\` | \`.factory/workflows/file-work/SKILL.md\` | File a bug, idea, or follow-up. Use when work should be recorded. |
+| \`triage-ideas\` | \`.factory/workflows/triage-ideas/SKILL.md\` | Triage intake notes. Use when the intake folder has new work. |
+| \`plan-feature\` | \`.factory/workflows/plan-feature/SKILL.md\` | Plan a feature as one pull request. Use when a roadmap line has no plan. |
+| \`build-slice\` | \`.factory/workflows/build-slice/SKILL.md\` | Build one plan slice. Use when a plan is ready to implement. |
+| \`review-slice\` | \`.factory/workflows/review-slice/SKILL.md\` | Review a slice PR against its plan. Use when a slice PR is ready for review. |
+| \`finish-slice\` | \`.factory/workflows/finish-slice/SKILL.md\` | Land a reviewed slice. Use when the code owner approved the PR. |
+| \`audit\` | \`.factory/workflows/audit/SKILL.md\` | Audit a repository for factory drift. Use when a review finds unexpected output. |
 
 ## Pipeline
 
@@ -44,9 +70,40 @@ function factoryWith(overrides: Partial<Factory>): Factory {
     dir: "/repo/.factory",
     skills: [],
     workflows: [],
+    topLevel: [],
     problems: [],
     ...overrides,
   };
+}
+
+function workflowFile(description: string): string {
+  return `---\ndescription: ${description}\n---\n\n# Do the thing\n\nBody.\n`;
+}
+
+function skillSource(name: string, description = "A skill."): string {
+  return `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n`;
+}
+
+/** A format 3 factory with both workflow-file forms, a paired skill, and a pipe in a description. */
+const WORKFLOW_FILES: RepoFiles = {
+  ".factory/factory.yaml": "format: 3\nname: demo\n",
+  ".factory/workflows/a.md": workflowFile("Workflow a."),
+  ".factory/workflows/b/workflow.md": workflowFile('"Workflow b: left | right."'),
+  ".factory/workflows/c/SKILL.md": skillSource("c"),
+  ".factory/workflows/d/workflow.md": workflowFile("Workflow d, also a skill."),
+  ".factory/workflows/d/SKILL.md": skillSource("d"),
+};
+
+/** The block a repository of `files` builds. */
+async function blockOf(files: RepoFiles): Promise<string> {
+  const repo = await makeRepo(files);
+  try {
+    const factory = await loadFactory(repo.root);
+    expect(factory.problems).toEqual([]);
+    return renderAgentsBlock(factory);
+  } finally {
+    await repo.cleanup();
+  }
 }
 
 describe("AGENTS.md renderer", () => {
@@ -92,5 +149,132 @@ describe("AGENTS.md renderer", () => {
     const factory = factoryWith({ agentsMd: Array.from({ length: 300 }, () => "line").join("\n") });
 
     expect(agentsBlockLineCount(factory)).toBeGreaterThan(300);
+  });
+
+  test("gives no Workflows section without workflows, and none when the setting is off", () => {
+    const withoutWorkflows = renderAgentsBlock(factoryWith({}));
+    expect(withoutWorkflows).not.toContain("## Workflows");
+
+    const factory = factoryWith({
+      workflows: [{ name: "demo", file: ".factory/workflows/demo.md", description: "Demo." }],
+    });
+    expect(renderAgentsBlock(factory)).toContain("## Workflows");
+
+    const off = renderAgentsBlock(factory, undefined, { workflows: false });
+    expect(off).not.toContain("## Workflows");
+    expect(off).not.toContain("| `demo`");
+  });
+});
+
+describe("Workflows section", () => {
+  test("lists each workflow by the file an agent reads and escapes a pipe", async () => {
+    const block = await blockOf(WORKFLOW_FILES);
+
+    expect(block).toContain(
+      [
+        "| Workflow | File | When to use it |",
+        "| --- | --- | --- |",
+        "| `a` | `.factory/workflows/a.md` | Workflow a. |",
+        "| `b` | `.factory/workflows/b/workflow.md` | Workflow b: left \\| right. |",
+        "| `c` | `.factory/workflows/c/SKILL.md` | A skill. |",
+        "| `d` | `.factory/workflows/d/workflow.md` | Workflow d, also a skill. |",
+      ].join("\n"),
+    );
+  });
+
+  test("applies directives in format 3, with no variable lines without env", async () => {
+    const block = await blockOf(WORKFLOW_FILES);
+
+    expect(block).toContain("Workflow files are read as written, so apply their directives yourself:");
+    expect(block).toContain("- `<!-- factory:import <path> -->`");
+    expect(block).toContain("- `<!-- factory:when <condition> -->` ... `endwhen`");
+    expect(block).toContain("- `<!-- factory:switch env.<name> -->`");
+    expect(block).not.toContain("Your environment is one value");
+  });
+
+  test("gives a format 1 factory no directive list", async () => {
+    const block = await blockOf({
+      ".factory/factory.yaml": "format: 1\nname: demo\n",
+      ".factory/workflows/demo/SKILL.md": skillSource("demo"),
+    });
+
+    expect(block).toContain("| `demo` | `.factory/workflows/demo/SKILL.md` | A skill. |");
+    expect(block).not.toContain("Workflow files are read as written");
+    expect(block).not.toContain("factory:import");
+  });
+
+  test("gives one line per variable with each value's label and the default", async () => {
+    const block = await blockOf({
+      ".factory/factory.yaml": [
+        "format: 3",
+        "name: demo",
+        "env:",
+        "  harness:",
+        "    values:",
+        "      opencode: { label: In OpenCode }",
+        "      claude: { label: In Claude Code }",
+        "      amp: null",
+        "    default: claude",
+        "",
+      ].join("\n"),
+      ".factory/workflows/demo.md": workflowFile("Do the thing."),
+    });
+
+    expect(block).toContain(
+      "  - `harness`: `opencode` (In OpenCode), `claude` (In Claude Code), `amp` (When harness is amp) (default: claude)",
+    );
+    expect(block).toContain("Your environment is one value of each variable below.");
+  });
+
+  test("shows the layout, hides other files and lists an unknown directory last", async () => {
+    const block = await blockOf({
+      ".factory/factory.yaml": "format: 3\nname: demo\n",
+      ".factory/metafab.yaml": "agents: all\n",
+      ".factory/README.md": "# Notes\n",
+      ".factory/workflows/demo.md": workflowFile("Do the thing."),
+      ".factory/scripts/check.mjs": "console.log('check');\n",
+      ".factory/extra/notes.md": "# Extra\n",
+      ".factory/archive/old.md": "# Old\n",
+    });
+
+    expect(block).toContain(
+      [
+        "```text",
+        ".factory/",
+        "  factory.yaml   the pipeline, below",
+        "  workflows/     how work moves: read the one that matches the request",
+        "  scripts/       scripts the workflows run",
+        "  archive/",
+        "  extra/",
+        "```",
+      ].join("\n"),
+    );
+    expect(block).not.toContain("metafab.yaml");
+    expect(block).not.toContain("README.md");
+  });
+
+  test("names automations/ only where the format has automations", async () => {
+    const formatOne = await blockOf({
+      ".factory/factory.yaml": "format: 1\nname: demo\n",
+      ".factory/workflows/demo/SKILL.md": skillSource("demo"),
+      ".factory/automations/.gitkeep": "",
+    });
+    expect(formatOne.split("\n")).toContain("  automations/");
+
+    const formatThree = await blockOf({
+      ".factory/factory.yaml": "format: 3\nname: demo\n",
+      ".factory/workflows/demo.md": workflowFile("Do the thing."),
+      ".factory/automations/intake/automation.md": [
+        "---",
+        'owner: "*"',
+        "triggers:",
+        '  - schedule: { cron: "0 8 * * 1,4", tz: Australia/Sydney }',
+        "---",
+        "",
+        "Triage the backlog.",
+        "",
+      ].join("\n"),
+    });
+    expect(formatThree).toContain("  automations/   work that runs on its own");
   });
 });

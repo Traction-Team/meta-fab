@@ -182,6 +182,26 @@ const CASES: readonly ContractCase[] = [
     exitCode: ExitCode.Ok,
   },
   {
+    command: "build",
+    name: "agents-md.workflows: false leaves the Workflows section out",
+    args: ["build"],
+    prepare: () =>
+      newDirectory({
+        ".factory/factory.yaml": "format: 1\nname: demo\npipeline:\n  - flow\n",
+        ".factory/workflows/flow/SKILL.md":
+          "---\nname: flow\ndescription: Flow. Use when testing.\n---\n\n# Flow\n",
+        ".factory/metafab.yaml":
+          "agents: [codex]\nmetafab-skill: false\nagents-md:\n  workflows: false\n",
+      }),
+    exitCode: ExitCode.Ok,
+    also: async (_json, cwd) => {
+      const block = await readFile(path.join(cwd, "AGENTS.md"), "utf8");
+      expect(block).not.toContain("## Workflows");
+      expect(block).toContain("## Pipeline");
+      expect(block).toContain("1. `flow`");
+    },
+  },
+  {
     command: "create",
     name: "a path without --description needs input",
     args: ["create", "workflows/x"],

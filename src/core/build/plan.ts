@@ -464,7 +464,10 @@ export async function desiredOutput(
 
   // Rendered for every value, so the committed block is the same for everyone.
   const standing = skills.size > 0 ? await standingInstructions(factory, imports) : undefined;
-  const agentsBlock = skills.size > 0 ? renderAgentsBlock(factory, standing) : undefined;
+  const agentsBlock =
+    skills.size > 0
+      ? renderAgentsBlock(factory, standing, { workflows: config.agentsMd.workflows })
+      : undefined;
 
   if (agentsBlock !== undefined) {
     const lineCount = agentsBlock.split("\n").length;
