@@ -134,10 +134,10 @@ A factory declares the folders its workflows keep documents in, and the rules th
 
 ### Declaring document folders
 
-`factory.yaml` with `format: 2` accepts a `documents` list:
+`factory.yaml` with `format: 2` or later accepts a `documents` list:
 
 ```yaml
-format: 2
+format: 3
 name: meta-harness
 documents:
   - folder: docs/plans/
@@ -162,7 +162,7 @@ documents:
 
 Validation rules, which `metafab check` reports with the line of the entry:
 
-1. `documents` needs `format: 2`. With `format: 1`, it is an error whose fix is `Set format: 2`.
+1. `documents` needs format 2 or later. With `format: 1`, it is an error whose fix is `Set format: 3`.
 2. Each entry is a mapping with only the keys above. `folder` and `description` are non-empty single-line strings; `match`, `unique` and `references` are a non-empty string or a list of them.
 3. `folder` follows rules 1, 3 and 4 of [Paths](#paths), contains none of `!`, `#`, `[` and `]` (so it can be written to `.gitignore` as it is), is not `.factory/` or below it, is not a skill destination or below one, and does not start with `.git/`.
 4. No folder equals another, ignoring letter case, or is below another.
@@ -462,7 +462,7 @@ A **scorer** is a rubric that a judge applies to a subject: a fixed scale, named
 
 ### Scorer files
 
-In a factory with `format: 2`, each Markdown file directly in `.factory/scorers/` is a scorer, `.factory/scorers/<name>.md`, except a file named exactly `SKILL.md`, which [Factory format](factory-format.md#validation) rule 11 already reports. Scorers are not Agent Skills and `build` does not install them. A skill directory in `scorers/` is still an ordinary skill.
+In a factory with `format: 2` or later, each Markdown file directly in `.factory/scorers/` is a scorer, `.factory/scorers/<name>.md`, except a file named exactly `SKILL.md`, which [Factory format](factory-format.md#validation) rule 11 already reports. Scorers are not Agent Skills and `build` does not install them. A skill directory in `scorers/` is still an ordinary skill.
 
 ```markdown
 ---
