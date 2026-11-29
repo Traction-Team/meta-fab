@@ -165,6 +165,18 @@ A developer who selects one harness therefore gets that harness's text and nothi
 
 The generated block in root `AGENTS.md` is committed, so it must be the same for every developer. `build` renders `.factory/AGENTS.md` for **every** declared value of every variable, whatever the local selection is. Every block that does not apply to all values appears with its label.
 
+## Reading a workflow file in place
+
+A format 3 workflow file, `workflows/<name>.md` or `workflows/<name>/workflow.md`, and the Markdown files beside a `workflow.md`, are read where they are: `build` never renders them ([Where directives apply](#where-directives-apply)). Each is written once for every environment, so an agent applies the same rules `build` applies when it renders a file:
+
+1. **Import.** An `import` line stands for the body of the file it names, with `<path>` relative to the file the line is in. Imports may nest, and these rules apply inside every imported file.
+2. **`when`.** The block's text is kept only when its condition holds.
+3. **`switch`.** The `case` that lists the agent's value for the variable is kept, or `default` when no `case` lists it. Every other branch is dropped.
+
+The agent applies them for one value of each variable: the one that applies to its own run. A condition therefore holds when it is true of that value. The agent works the value out from the labels the generated block lists in root `AGENTS.md` ([Workflows section](building.md#workflows-section)); each label says where an agent is when that value applies, such as `In Amp (AMP_THREAD_ID is set)`. If the labels do not settle it, it runs `metafab env`; if that still leaves more than one value, it asks the person which applies before it follows the workflow.
+
+Unlike `build`, an agent keeps only the branch that applies to it. `build` keeps every branch that can be true for the selection and labels each one, because its output is read by a developer who may select several values. An agent acts on one run, so it follows the one branch and does not need the label.
+
 ## Conditional skills
 
 A whole skill can depend on the environment. The condition sits in `factory.yaml`, so skill frontmatter stays a plain Agent Skill:
