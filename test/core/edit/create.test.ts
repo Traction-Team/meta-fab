@@ -624,6 +624,35 @@ describe("create workflows in format 3", () => {
     expect(await pathExists(created.path(".factory/workflows/g/SKILL.md"))).toBe(false);
   });
 
+  test("an unparseable workflow file blocks create --skill", async () => {
+    for (const existing of [".factory/workflows/x.md", ".factory/workflows/x/workflow.md"]) {
+      const created = await repo({
+        ".factory/factory.yaml": FORMAT_3,
+        [existing]: "---\ndescription: [\n---\n\n# X\n",
+      });
+
+      const result = await runCli(
+        ["create", "workflows/x", "--description", "Do x.", "--skill", "--json"],
+        { cwd: created.root, tty: false },
+      );
+
+      expect(result.code, existing).toBe(1);
+      const output = JSON.parse(result.stdout) as {
+        code: string;
+        summary: string;
+        problems: { file: string }[];
+      };
+      expect(output.code, existing).toBe("create-duplicate-name");
+      expect(output.summary, existing).toBe(
+        `A workflow named "x" already exists at ${existing}.`,
+      );
+      expect(output.problems[0]?.file, existing).toBe(existing);
+      expect(await pathExists(created.path(".factory/workflows/x/SKILL.md")), existing).toBe(
+        false,
+      );
+    }
+  });
+
   test("an existing workflow folder blocks the workflow file", async () => {
     const created = await repo({
       ".factory/factory.yaml": FORMAT_3,

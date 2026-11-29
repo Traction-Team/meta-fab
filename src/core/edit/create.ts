@@ -224,6 +224,25 @@ export async function planCreate(
     }
   }
 
+  // Names are unique across skills and workflows. Discovery drops a workflow
+  // file whose frontmatter does not parse, so its name is reserved here from the
+  // paths on disk, whether or not they load.
+  if (supportsFeature(format, "workflowFiles")) {
+    const workflowDir = path.join(factoryDir, "workflows", resolved.name);
+    const forms: [string, string][] = [
+      [`.factory/workflows/${resolved.name}.md`, `${workflowDir}.md`],
+      [`.factory/workflows/${resolved.name}/workflow.md`, path.join(workflowDir, "workflow.md")],
+      [`.factory/workflows/${resolved.name}/SKILL.md`, path.join(workflowDir, "SKILL.md")],
+    ];
+    for (const [existing, existingPath] of forms) {
+      if (!(await pathExists(existingPath))) continue;
+      const message = `A workflow named "${resolved.name}" already exists at ${existing}.`;
+      throw createError("create-duplicate-name", message, [
+        problem(existing, message, "Choose another name or rename the existing workflow"),
+      ]);
+    }
+  }
+
   const discovery = await discoverSkills(root, format);
   const clash = discovery.skills.find(
     (skill) => skill.name === resolved.name || skill.frontmatter.name === resolved.name,
