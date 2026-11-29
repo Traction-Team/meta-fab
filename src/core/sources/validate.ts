@@ -4,6 +4,8 @@ import { ExitCode, MetafabError } from "../../errors.js";
 import type { Problem } from "../../errors.js";
 import { isDirectory } from "../../util/fs.js";
 import { parseYaml } from "../../util/yaml.js";
+import { formatListText, isFactoryFormat } from "../factory/format.js";
+import type { FactoryFormat } from "../factory/format.js";
 import { loadFactory } from "../factory/index.js";
 import { sourceProblemFile } from "./problems.js";
 import { redact } from "./redact.js";
@@ -28,14 +30,14 @@ function invalidFormat(sourceLabel: string, file: string, value: unknown): Metaf
       file: sourceProblemFile(sourceLabel, file),
       line: 1,
       message: `Unknown factory format ${JSON.stringify(value)}`,
-      fix: "Use format 1 or 2, or upgrade @seasb/metafab",
+      fix: `Use format ${formatListText()}, or upgrade @seasb/metafab`,
     },
   ]);
 }
 
 /** A factory format Metafab 2 reads. Anything else is an unknown format. */
-function fabFormat(value: unknown): 1 | 2 | undefined {
-  return value === 1 || value === 2 ? value : undefined;
+function fabFormat(value: unknown): FactoryFormat | undefined {
+  return isFactoryFormat(value) ? value : undefined;
 }
 
 function packageFormat(packageJson: unknown): { present: boolean; value?: unknown } {
@@ -61,7 +63,7 @@ async function factoryYamlFormat(root: string): Promise<{ present: boolean; valu
   return { present: true, value: parsed.value.format };
 }
 
-async function detectFormat(root: string, sourceLabel: string, packageJson: unknown): Promise<1 | 2> {
+async function detectFormat(root: string, sourceLabel: string, packageJson: unknown): Promise<FactoryFormat> {
   const fromPackage = packageFormat(packageJson);
   if (fromPackage.present) {
     const format = fabFormat(fromPackage.value);

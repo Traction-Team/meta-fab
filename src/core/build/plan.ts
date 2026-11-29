@@ -15,6 +15,7 @@ import type { Config } from "../config/types.js";
 import { CLAUDE_SKILLS_DIRECTORY, AGENTS_SKILLS_DIRECTORY } from "../config/destinations.js";
 import { destinations } from "../config/destinations.js";
 import type { Problem } from "../../errors.js";
+import { supportsFeature } from "../factory/format.js";
 import type { Factory } from "../factory/types.js";
 import { readdirTyped } from "../../util/fs.js";
 import type { DirEntry } from "../../util/fs.js";
@@ -316,7 +317,7 @@ async function standingInstructions(
 ): Promise<string | undefined> {
   const text = factory.agentsMd;
   const yaml = factory.factoryYaml;
-  if (text === undefined || yaml === undefined || yaml.format !== 2) return text;
+  if (text === undefined || yaml === undefined || !supportsFeature(yaml.format, "directives")) return text;
 
   const document = await parseMarkdown(text, {
     file: ".factory/AGENTS.md",
@@ -343,9 +344,9 @@ async function compileFactorySkills(
 ): Promise<DesiredSkill[]> {
   const desired: DesiredSkill[] = [];
   const yaml = factory.factoryYaml;
-  const formatTwo = yaml?.format === 2;
+  const rendersDirectives = supportsFeature(yaml?.format, "directives");
   const variables = yaml?.env ?? [];
-  const conditions = formatTwo ? yaml.skills : [];
+  const conditions = supportsFeature(yaml?.format, "skills") ? (yaml?.skills ?? []) : [];
 
   for (const skill of factory.skills) {
     const sourcePath = `.factory/${skill.relDir}`;
@@ -366,7 +367,7 @@ async function compileFactorySkills(
       },
       {
         factoryDir: factory.dir,
-        render: formatTwo
+        render: rendersDirectives
           ? markdownRenderer(sourcePath, skill.relDir, variables, selection, imports)
           : undefined,
         appliesOnly,
