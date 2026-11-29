@@ -137,23 +137,22 @@ export function findSkill(factory: Factory, name: string): Skill | undefined {
   return factory.skills.find((skill) => skill.name === name);
 }
 
-/** The file a workflow's folder would hold if it were a skill. */
-function folderWorkflowFile(name: string): string {
-  return `.factory/workflows/${name}/workflow.md`;
-}
-
 /**
  * Combines the discovered workflow files with the workflow skills. A folder
  * that holds both `workflow.md` and `SKILL.md` is one workflow: `workflow.md`
- * is the file an agent reads, and the skill installs beside it. A file and a
- * folder with the same name stay two entries, which rule 4 reports.
+ * is the file an agent reads, and the skill installs beside it. They pair by
+ * folder, so a skill in another folder, such as `workflows/group/x/SKILL.md`
+ * beside `workflows/x/workflow.md`, stays a second workflow named `x`, which
+ * rule 4 reports.
  */
 function mergeWorkflows(skills: readonly Skill[], discovered: readonly Workflow[]): Workflow[] {
-  const byName = new Map<string, Workflow[]>();
+  // Only `workflow.md` is one half of a pair, and only with the `SKILL.md` in
+  // its own folder: the two share a directory, which is also the workflow's name.
+  const folderFiles = new Map<string, Workflow>();
   for (const workflow of discovered) {
-    const sameName = byName.get(workflow.name);
-    if (sameName === undefined) byName.set(workflow.name, [workflow]);
-    else sameName.push(workflow);
+    if (path.posix.basename(workflow.file) === "workflow.md") {
+      folderFiles.set(path.posix.dirname(workflow.file), workflow);
+    }
   }
 
   const paired = new Set<Workflow>();
@@ -161,10 +160,7 @@ function mergeWorkflows(skills: readonly Skill[], discovered: readonly Workflow[
 
   for (const skill of skills) {
     if (!skill.isWorkflow) continue;
-    const folderFile = folderWorkflowFile(skill.name);
-    const match = byName
-      .get(skill.name)
-      ?.find((workflow) => !paired.has(workflow) && workflow.file === folderFile);
+    const match = folderFiles.get(`.factory/${skill.relDir}`);
     if (match !== undefined) {
       paired.add(match);
       workflows.push({ ...match, skill });

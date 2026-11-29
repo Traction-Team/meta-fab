@@ -584,6 +584,50 @@ describe("workflow files", () => {
     }
   });
 
+  test("pairs a workflow skill with workflow.md only in the same folder", async () => {
+    const repo = await makeRepo({
+      ".factory/factory.yaml": "format: 3\nname: demo\n",
+      ".factory/workflows/group/x/SKILL.md": skillSource("x"),
+      ".factory/workflows/x/workflow.md":
+        "---\ndescription: Workflow x.\n---\n\n# X\n\n<!-- factory:import ../../partials/missing.md -->\n",
+    });
+    try {
+      const factory = await loadFactory(repo.root);
+
+      const x = factory.workflows.filter((workflow) => workflow.name === "x");
+      expect(x.map((workflow) => workflow.file)).toEqual([
+        ".factory/workflows/group/x/SKILL.md",
+        ".factory/workflows/x/workflow.md",
+      ]);
+      expect(x[1]?.skill).toBeUndefined();
+      expect(factory.problems).toEqual([
+        {
+          level: "error",
+          file: ".factory/workflows/group/x/SKILL.md",
+          line: 1,
+          message: 'Two workflows are named "x"',
+          fix: "Keep one of them",
+        },
+        {
+          level: "error",
+          file: ".factory/workflows/x/workflow.md",
+          line: 1,
+          message: 'Two workflows are named "x"',
+          fix: "Keep one of them",
+        },
+        {
+          level: "error",
+          file: ".factory/workflows/x/workflow.md",
+          line: 7,
+          message: 'Import "../../partials/missing.md" does not exist',
+          fix: "Add the file, or write the path of a file in .factory/",
+        },
+      ]);
+    } finally {
+      await repo.cleanup();
+    }
+  });
+
   test("reports workflow file problems with file and line", async () => {
     const repo = await makeRepo({
       ".factory/factory.yaml": "format: 3\nname: demo\n",
