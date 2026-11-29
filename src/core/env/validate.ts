@@ -132,7 +132,9 @@ export async function environmentProblems(factory: Factory): Promise<Problem[]> 
   // Format 3: a workflow file is read in place and never compiled, so its own
   // directives and imports are checked here, as are those of the Markdown files
   // beside a `workflow.md`. A `workflow.md` in a skill's folder is already one
-  // of that skill's files, so the skill's walk above covers it.
+  // of that skill's files, so the skill's walk above covers it. A skill's
+  // compile reports its folder's bad links; a workflow folder is never
+  // compiled, so its walk reports them here.
   if (supportsFeature(format, "workflowFiles")) {
     for (const workflow of factory.workflows) {
       if (workflow.skill !== undefined) continue;
@@ -147,6 +149,7 @@ export async function environmentProblems(factory: Factory): Promise<Problem[]> 
           },
           { factoryDir: factory.dir },
         );
+        problems.push(...collected.problems);
 
         for (const file of collected.files) {
           if (!isRenderedMarkdown(file.relative)) continue;
