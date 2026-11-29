@@ -6,6 +6,8 @@ import { readdirTyped } from "../../util/fs.js";
 import { isSingleLine } from "../../util/text.js";
 import { discoverSkills } from "../factory/discovery.js";
 import { parseFactoryYaml } from "../factory/factory-yaml.js";
+import { supportsFeature } from "../factory/format.js";
+import type { FactoryFormat } from "../factory/format.js";
 import { FORMAT_2_RESERVED, RESERVED_CONTAINERS, skillFile } from "../factory/validate.js";
 import { writeTextAtomically } from "./files.js";
 import { normaliseCreatePath } from "./paths.js";
@@ -38,7 +40,7 @@ function isReservedContainerRelDir(relDir: string): boolean {
 }
 
 /** The format `factory.yaml` declares; a factory without a valid one is format 1. */
-async function factoryFormat(factoryDir: string): Promise<1 | 2> {
+async function factoryFormat(factoryDir: string): Promise<FactoryFormat> {
   let text: string;
   try {
     text = await readFile(path.join(factoryDir, "factory.yaml"), "utf8");
@@ -106,7 +108,7 @@ export async function planCreate(root: string, input: string): Promise<CreatePla
   const first = resolved.segments[0];
   const format = await factoryFormat(factoryDir);
   if (
-    format === 2 &&
+    supportsFeature(format, "automations") &&
     first !== undefined &&
     (FORMAT_2_RESERVED as readonly string[]).includes(first)
   ) {

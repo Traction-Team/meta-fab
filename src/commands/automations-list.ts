@@ -1,8 +1,9 @@
 import { afterOf } from "../core/automations/prompt.js";
 import type { Automation } from "../core/automations/types.js";
-import { needsFormatTwo } from "../core/automations/problems.js";
+import { needsFormat } from "../core/automations/problems.js";
 import { findFactory } from "../core/discovery.js";
 import { loadFactory } from "../core/factory/index.js";
+import { supportsFeature } from "../core/factory/format.js";
 import type { Factory } from "../core/factory/types.js";
 import { ExitCode } from "../errors.js";
 import type { Problem } from "../errors.js";
@@ -62,7 +63,7 @@ export const automationsListCommand: CommandDefinition = {
     const location = await findFactory(context.cwd, { command: "automations list" });
     const factory = await loadFactory(location.root);
 
-    if (factory.factoryYaml?.format !== 2) return failed([needsFormatTwo()]);
+    if (!supportsFeature(factory.factoryYaml?.format, "automations")) return failed([needsFormat("automations")]);
 
     const problems = automationErrors(factory);
     if (problems.length > 0) return failed(problems);

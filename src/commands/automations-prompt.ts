@@ -2,7 +2,7 @@ import { account } from "../core/automations/account.js";
 import {
   missingAccount,
   missingAutomation,
-  needsFormatTwo,
+  needsFormat,
   otherOwner,
   turnedOff,
   unknownTarget,
@@ -14,6 +14,7 @@ import { findFactory } from "../core/discovery.js";
 import { envOptions, resolveSelection } from "../core/env/index.js";
 import type { ResolvedSelection } from "../core/env/index.js";
 import { loadFactory } from "../core/factory/index.js";
+import { supportsFeature } from "../core/factory/format.js";
 import { ExitCode, MetafabError } from "../errors.js";
 import type { Problem } from "../errors.js";
 import type { CommandResult } from "../output.js";
@@ -57,7 +58,7 @@ async function runPrompt(context: CommandContext): Promise<CommandResult> {
 
   const location = await findFactory(context.cwd, { command: COMMAND });
   const factory = await loadFactory(location.root);
-  if (factory.factoryYaml?.format !== 2) return failed([needsFormatTwo()]);
+  if (!supportsFeature(factory.factoryYaml?.format, "automations")) return failed([needsFormat("automations")]);
 
   const list = factory.automations?.list ?? [];
   const automation = list.find((entry) => entry.name === name);

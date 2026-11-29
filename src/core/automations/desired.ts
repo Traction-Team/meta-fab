@@ -2,6 +2,7 @@ import { ExitCode, MetafabError } from "../../errors.js";
 import type { Problem } from "../../errors.js";
 import { toLF } from "../../util/text.js";
 import { cliVersion } from "../../util/version.js";
+import { supportsFeature } from "../factory/format.js";
 import type { Factory } from "../factory/types.js";
 import { automationErrors } from "./problems.js";
 import { promptProblems } from "./prompt.js";
@@ -72,7 +73,7 @@ export async function desiredSet(
   }
 
   const yaml = factory.factoryYaml;
-  if (yaml === undefined || yaml.format !== 2) return [];
+  if (yaml === undefined || !supportsFeature(yaml.format, "automations")) return [];
 
   const wanted = (factory.automations?.list ?? []).filter(
     (automation) =>

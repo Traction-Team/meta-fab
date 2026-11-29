@@ -201,6 +201,57 @@ describe("format", () => {
       },
     ]);
   });
+
+  test("a missing format with env and skills reports only the missing format", () => {
+    const result = parse("name: mark4\nenv: {}\nskills: {}\n");
+
+    expect(result.yaml).toBeUndefined();
+    expect(result.problems).toEqual([
+      {
+        level: "error",
+        file: FILE,
+        line: 1,
+        message: 'factory.yaml is missing "format"',
+        fix: "Add format: 1",
+      },
+    ]);
+  });
+
+  test("an unknown format with env and skills reports only rule 7", () => {
+    const result = parse("format: 99\nname: mark4\nenv: {}\nskills: {}\n");
+
+    expect(result.yaml).toBeUndefined();
+    expect(result.problems).toEqual([
+      {
+        level: "error",
+        file: FILE,
+        line: 1,
+        message: '"format" must be 1 or 2',
+        fix: "Set format: 2 to use env and skills, or format: 1",
+      },
+    ]);
+  });
+
+  test("format 1 with env and skills reports both needs format 2 errors", () => {
+    const result = parse("format: 1\nname: mark4\nenv: {}\nskills: {}\n");
+
+    expect(result.problems).toEqual([
+      {
+        level: "error",
+        file: FILE,
+        line: 3,
+        message: '"env" needs format: 2',
+        fix: "Set format: 2",
+      },
+      {
+        level: "error",
+        file: FILE,
+        line: 4,
+        message: '"skills" needs format: 2',
+        fix: "Set format: 2",
+      },
+    ]);
+  });
 });
 
 describe("factory.yaml keys", () => {

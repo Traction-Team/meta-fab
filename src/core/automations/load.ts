@@ -4,6 +4,7 @@ import type { Problem } from "../../errors.js";
 import { isAbsentError, readdirTyped } from "../../util/fs.js";
 import type { DirEntry } from "../../util/fs.js";
 import { parseFrontmatter } from "../../util/frontmatter.js";
+import { supportsFeature } from "../factory/format.js";
 import type { Factory } from "../factory/types.js";
 import {
   automationFile,
@@ -131,7 +132,7 @@ export async function loadAutomations(
   factory: Factory,
 ): Promise<Automations> {
   const result: Automations = { list: [], bodies: [], problems: [] };
-  if (factory.factoryYaml?.format !== 2) return result;
+  if (!supportsFeature(factory.factoryYaml?.format, "automations")) return result;
 
   const dir = path.join(factoryDir, AUTOMATIONS_DIR);
   let entries: DirEntry[];

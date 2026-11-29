@@ -7,6 +7,7 @@ import { loadAutomations } from "../automations/load.js";
 import { environmentProblems } from "../env/validate.js";
 import { discoverSkills } from "./discovery.js";
 import { parseFactoryYaml } from "./factory-yaml.js";
+import { FORMAT_FEATURES, supportsFeature } from "./format.js";
 import { requirementTemplateProblems } from "./requires.js";
 import type { Factory, Skill } from "./types.js";
 import { rule8PipelineWorkflows, validateFactory } from "./validate.js";
@@ -91,7 +92,7 @@ export async function loadFactory(root: string): Promise<Factory> {
 
   factory.problems.push(...validateFactory(factory));
 
-  if (format === 2) {
+  if (supportsFeature(format, "automations")) {
     factory.automations = await loadAutomations(dir, factory);
     factory.problems.push(...factory.automations.problems);
   } else if (await hasAutomations(dir)) {
@@ -99,8 +100,8 @@ export async function loadFactory(root: string): Promise<Factory> {
       level: "warning",
       file: ".factory/automations",
       line: 1,
-      message: ".factory/automations/ needs format: 2",
-      fix: "Set format: 2 in .factory/factory.yaml",
+      message: `.factory/automations/ needs format: ${FORMAT_FEATURES.automations}`,
+      fix: `Set format: ${FORMAT_FEATURES.automations} in .factory/factory.yaml`,
     });
   }
 

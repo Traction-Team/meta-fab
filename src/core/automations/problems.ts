@@ -1,5 +1,7 @@
 import type { Problem } from "../../errors.js";
 import { normalizeProblemPath } from "../../util/fs.js";
+import { FORMAT_FEATURES } from "../factory/format.js";
+import type { FormatFeature } from "../factory/format.js";
 import type { Factory } from "../factory/types.js";
 import { TARGETS } from "./types.js";
 import type { Automation, Target } from "./types.js";
@@ -7,16 +9,13 @@ import type { Automation, Target } from "./types.js";
 const AUTOMATIONS_DIR = ".factory/automations";
 const AUTOMATION_FILE = ".factory/automations/";
 
-/** The fix every format 1 factory gets from the `automations` commands. */
-const FORMAT_TWO_FIX = "Set format: 2 in .factory/factory.yaml";
-
-/** The `automations` commands need a format 2 factory: automations are format 2 only. */
-export function needsFormatTwo(): Problem {
+/** The `automations` commands need a format that has `feature`. */
+export function needsFormat(feature: FormatFeature): Problem {
   return {
     level: "error",
     file: ".factory/automations",
-    message: ".factory/automations/ needs format: 2",
-    fix: FORMAT_TWO_FIX,
+    message: `.factory/automations/ needs format: ${FORMAT_FEATURES[feature]}`,
+    fix: `Set format: ${FORMAT_FEATURES[feature]} in .factory/factory.yaml`,
   };
 }
 
