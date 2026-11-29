@@ -127,6 +127,45 @@ Docs are `docs/`, and `.factory/` outside `scripts/`. How they reach `trunk` is 
 
 A change to `.factory/scripts/` is code and goes in a pull request either way. Files outside `docs/`, `.factory/` and the root `AGENTS.md` block belong to a code change: never mix them into a docs change.
 
+## Workflows
+
+This repository's process lives in `.factory/`:
+
+```text
+.factory/
+  AGENTS.md      standing instructions, above
+  factory.yaml   the pipeline, below
+  workflows/     how work moves: read the one that matches the request
+  skills/        reusable knowledge, installed as agent skills
+  partials/      text that other files import
+  templates/     document templates
+  scripts/       scripts the workflows run
+  docs/
+```
+
+When a request matches a workflow, read its file and follow it. A workflow that is also installed as a skill can be loaded as that skill.
+
+Workflow files are read as written, so apply their directives yourself:
+
+- Your environment is one value of each variable below. Work out the one value for this run from the labels. If no label settles it, run `metafab env`; if that still leaves more than one value, ask the person which applies before you follow the workflow. Never pick a case at random.
+  - `harness`: `opencode` (In OpenCode (OPENCODE=1 is set)), `claude` (In Claude Code (CLAUDECODE=1 is set)), `amp` (In Amp (AMP_THREAD_ID is set))
+  - `workspace`: `orca` (With Orca worktrees), `orb` (In Amp orbs (workers start with create_thread)), `worktree` (With plain git worktrees)
+- `<!-- factory:import <path> -->`: read that file, with `<path>` relative to the file the line is in, and apply these rules inside it too.
+- `<!-- factory:when <condition> -->` ... `endwhen`: keep the text only when the condition holds for your environment.
+- `<!-- factory:switch env.<name> -->`: keep the one `case` that lists your value, or `default` when no `case` lists it; skip the rest.
+
+| Workflow | File | When to use it |
+| --- | --- | --- |
+| `file-work` | `.factory/workflows/file-work/SKILL.md` | Records a bug, idea, spec gap, feedback or build follow-up so it is not lost. It writes an intake note in the intake directory, a sighting when the note already exists, or adds to a plan that is not yet building, and can write a short bug plan when the fix is clear. It records and links work; it does not prioritise it, does not edit the roadmap, and does not build it. Use it for bug reports, proposed work, spec questions, and every tooling problem or existing bug a build found, before its pull request merges. |
+| `prioritise-roadmap` | `.factory/workflows/prioritise-roadmap/SKILL.md` | A short conversation with the person running it about what to work on next. It briefs them on where the roadmap stands, what landed, which open questions block the next plans, and what is waiting in intake, agrees changes with them, and writes the roadmap. It decides every intake note and open question it raises. It is the only workflow that adds roadmap lines or changes their order. Use it for "what's next", re-prioritising, or reviewing intake and open questions. |
+| `plan-feature` | `.factory/workflows/plan-feature/SKILL.md` | Creates plans in the plans directory for a roadmap line, a spec section, or a large bug. One plan is one pull request, so work that needs several pull requests gets several plans, linked by needs; when features are on, they also get a feature code and a feature doc. Each plan defines its pull request title, dependencies, owned paths, and proof, and links the spec sections it implements. It probes for unscoped work, edge cases and failure paths and raises them with the person, and always runs a review-plan cold review in a fresh sub-agent before asking for approval. Use it for "plan <thing>", splitting work into pull requests, or a roadmap line that has no plan. |
+| `start-plan` | `.factory/workflows/start-plan/SKILL.md` | The orchestrator. It reads the ready plans from the roadmap and cuts them into waves whose owns paths do not collide when stacking is off, or into stacked chains when stacking is on, gets the person's approval, proves the trunk green once with setup then verify, and starts one worker per plan, which runs build-plan on the plan's branch in a workspace of its own. It does not watch the pull requests; on its next run it removes or archives the workspace of each merged plan, and cuts the next wave. It also answers what is ready, blocked and in flight. It never builds, marks ready, or merges. Use it on the trunk for "start the next plan", "pull the next chunk", "keep going", "run the queue", "start <plan>", or "what's ready". |
+| `build-plan` | `.factory/workflows/build-plan/SKILL.md` | Builds one plan on the current feature branch, usually as the worker start-plan started in its own workspace. It renames the branch, claims the plan with a draft pull request, or adds it to the branch's open pull request, stacking it when stacking is on, delegates implementation tasks to coding sub-agents, runs the narrower checks when they are set and verify otherwise, always runs the review-branch workflow in a fresh sub-agent, triages its findings and sends accepted ones to a fix sub-agent, re-reviews the fix commits, records proof, and writes the landing commit (plan merged, roadmap ticked, changelog, feature table), so the branch is safe to merge as it stands. It stops with a draft pull request and a TL;DR handoff for the developer. On the trunk it does not build; it sends the person to start-plan. Use it for "build <plans>/<plan>.md". It never marks a pull request ready and never merges. |
+| `finish-plan` | `.factory/workflows/finish-plan/SKILL.md` | Completes the developer-led stages of a plan after build-plan hands over a merge-safe draft pull request with a TL;DR. It applies feedback through sub-agents in the plan's workspace, keeps the landing commit (plan merged, roadmap ticked, changelog, feature table) and the TL;DR current with every change, brings the branch up to date with the trunk, runs final checks, marks the pull request ready when the developer approves it and watches CI, runs the remote review-bot loop when review-bots is set, restacks a stacked branch whose parent merged, and answers review comments. Use it for testing feedback, "looks good" or "done", pull request review comments, or "land it". |
+| `release` | `.factory/workflows/release/SKILL.md` | Ships everything merged to the trunk since the last release, through a release pull request into the release branch. It works from the remote branches in any clone, checks the release branch's history is healthy, shows what ships and what it deploys, opens or reuses the release pull request, waits for its checks, merges it with a merge commit only after the person says go, then watches the deploys and reports them. It never merges on its own initiative, never squashes, and never rolls back. It is standalone, so the pipeline never suggests it, and it stops at once when the `release` setting is `off`. Use it to cut a release, deploy, or ship a hotfix. |
+| `review-branch` | `.factory/workflows/review-branch/SKILL.md` | Cold code review of one branch, always in a fresh sub-agent that did not write the code. It reads the diff against a base and the specs it implements, reads every changed file in full, grades each defect as a BLOCKER, RISK or NOTE with a concrete failure and file:line, and returns one short report with a coverage count and a verdict. It never edits, commits or pushes. build-plan and finish-plan start it after implementation. Use it for "review-branch", "cold review this branch", or "review the fix commits since <sha>". |
+| `review-plan` | `.factory/workflows/review-plan/SKILL.md` | Cold review of one or more draft plans, always in a fresh sub-agent that did not write them. It reads the plans against the specs they implement and the code they build on, and pokes holes - unscoped work, unhandled edge cases, failure paths, unstated assumptions, wrong names, owns and needs that do not fit, tests and proof that would not catch a broken build. It grades each gap as a BLOCKER, GAP, or NOTE with the question it raises, and returns one short report with a verdict. It never edits. plan-feature starts it after writing plans. Use it for "review-plan", "cold review this plan", or "poke holes in <plans>/<plan>.md". |
+
 ## Pipeline
 
 Work moves through these workflows in order. When one ends, suggest the next.
