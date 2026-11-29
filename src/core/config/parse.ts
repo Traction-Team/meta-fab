@@ -4,7 +4,7 @@ import type { Problem } from "../../errors.js";
 import { classifySource } from "./source.js";
 import { validateDocument } from "./validate.js";
 import { TARGETS } from "./types.js";
-import type { Config, PublishConfig, Target, UpstreamEntry } from "./types.js";
+import type { AgentsMdConfig, Config, PublishConfig, Target, UpstreamEntry } from "./types.js";
 
 export const CONFIG_FILENAME = "metafab.yaml";
 export const CONFIG_FILE = `.factory/${CONFIG_FILENAME}`;
@@ -43,6 +43,12 @@ function parseAgents(value: unknown): "all" | Target[] | undefined {
     targets.push(item as Target);
   }
   return targets;
+}
+
+function parseAgentsMd(value: unknown): AgentsMdConfig {
+  const record = asRecord(value);
+  const workflows = record === undefined ? undefined : record.workflows;
+  return { workflows: typeof workflows === "boolean" ? workflows : true };
 }
 
 function parsePublish(value: unknown): PublishConfig | undefined {
@@ -108,6 +114,7 @@ function defaults(doc: Document, problems: Problem[]): Config {
     gitHooks: false,
     gitHooksRaw: undefined,
     gitHooksPresent: false,
+    agentsMd: { workflows: true },
     doc,
     problems,
   };
@@ -204,6 +211,7 @@ export function parseConfig(text: string, options: ParseConfigOptions = {}): Con
     gitHooks: gitHooksRaw ?? false,
     gitHooksRaw,
     gitHooksPresent: Object.hasOwn(root, "git-hooks"),
+    agentsMd: parseAgentsMd(root["agents-md"]),
     doc,
     problems,
   };
