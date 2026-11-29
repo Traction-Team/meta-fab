@@ -406,6 +406,24 @@ describe("adoption during import", () => {
     expect(result.stdout).not.toContain("Local files kept");
   });
 
+  test("refuses an incoming workflow name before any write", async () => {
+    const repo = await repoWith({ ".claude/skills/x/SKILL.md": skill("x") });
+    const fab = await makeFab({
+      ".factory/factory.yaml": "format: 3\nname: demo-fab\n",
+      ".factory/workflows/x.md": "---\ndescription: Workflow x.\n---\n\n# X\n",
+    });
+    const before = await snapshot(repo.root);
+
+    const result = await runCli(["import", fab.root, "--agents", "claude", "--adopt"], {
+      cwd: repo.root,
+    });
+
+    expect(result.code).toBe(5);
+    expect(result.stderr).toContain('Skill "x" already exists in the incoming fab');
+    expect(await snapshot(repo.root)).toEqual(before);
+    expect(await pathExists(repo.path(".factory"))).toBe(false);
+  });
+
   test("an adopted skill that overlaps the fab follows the conflict rule", async () => {
     const repo = await repoWith({
       ".claude/skills/release/SKILL.md": skill("release", "Adopted body."),

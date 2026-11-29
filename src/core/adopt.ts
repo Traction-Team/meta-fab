@@ -669,8 +669,9 @@ function factoryNames(factory: AdoptionFactory): Set<string> {
  * destinations into `.factory/skills/`. It reads only; `applyAdoption` writes.
  *
  * `factory` supplies the names that already exist in `.factory/`. Pass `undefined`
- * when the repository has no factory yet. `incoming` lists skill names from a fab
- * that `import` is about to copy.
+ * when the repository has no factory yet. `incoming` lists the names of a fab's
+ * workflows, which `import` is about to copy: the copy replaces no file for
+ * them, so an adopted skill with one of those names would fail the build.
  */
 export async function planAdoption(
   root: string,
