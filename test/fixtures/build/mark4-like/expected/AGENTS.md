@@ -5,6 +5,31 @@
 
 Build and review work in slices.
 
+## Workflows
+
+This repository's process lives in `.factory/`:
+
+```text
+.factory/
+  AGENTS.md      standing instructions, above
+  factory.yaml   the pipeline, below
+  workflows/     how work moves: read the one that matches the request
+  skills/        reusable knowledge, installed as agent skills
+  review/
+```
+
+When a request matches a workflow, read its file and follow it. A workflow that is also installed as a skill can be loaded as that skill.
+
+| Workflow | File | When to use it |
+| --- | --- | --- |
+| `file-work` | `.factory/workflows/file-work/SKILL.md` | File a bug, idea, or follow-up. Use when work should be recorded. |
+| `triage-ideas` | `.factory/workflows/triage-ideas/SKILL.md` | Triage intake notes. Use when the intake folder has new work. |
+| `plan-feature` | `.factory/workflows/plan-feature/SKILL.md` | Plan a feature as one pull request. Use when a roadmap line has no plan. |
+| `build-slice` | `.factory/workflows/build-slice/SKILL.md` | Build one plan slice. Use when a plan is ready to implement. |
+| `review-slice` | `.factory/workflows/review-slice/SKILL.md` | Review a slice PR against its plan. Use when a slice PR is ready for review. |
+| `finish-slice` | `.factory/workflows/finish-slice/SKILL.md` | Land a reviewed slice. Use when the code owner approved the PR. |
+| `audit` | `.factory/workflows/audit/SKILL.md` | Audit a repository for factory drift. Use when a review finds unexpected output. |
+
 ## Pipeline
 
 Work moves through these workflows in order. When one ends, suggest the next.

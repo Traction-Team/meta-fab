@@ -1251,6 +1251,61 @@ describe("marker blocks", () => {
   });
 });
 
+describe("agents-md setting", () => {
+  const WORKFLOW_FACTORY = {
+    ".factory/factory.yaml": "format: 1\nname: demo\npipeline:\n  - demo\n",
+    ".factory/workflows/demo/SKILL.md":
+      "---\nname: demo\ndescription: Demo. Use when testing.\n---\n\n# Demo\n",
+  };
+
+  test("keeps the Workflows section by default", async () => {
+    const repo = await makeBuildRepo({
+      ...WORKFLOW_FACTORY,
+      ".factory/metafab.yaml": "agents: [codex]\nmetafab-skill: false\n",
+    });
+
+    const { plan } = await build(repo.root);
+
+    expect(plan.errors).toEqual([]);
+    const block = await readFile(repo.path("AGENTS.md"), "utf8");
+    expect(block).toContain("## Workflows");
+    expect(block).toContain(
+      "| `demo` | `.factory/workflows/demo/SKILL.md` | Demo. Use when testing. |",
+    );
+  });
+
+  test("workflows: false removes the section and keeps the Pipeline", async () => {
+    const repo = await makeBuildRepo({
+      ...WORKFLOW_FACTORY,
+      ".factory/metafab.yaml":
+        "agents: [codex]\nmetafab-skill: false\nagents-md:\n  workflows: false\n",
+    });
+
+    const { plan } = await build(repo.root);
+
+    expect(plan.errors).toEqual([]);
+    const block = await readFile(repo.path("AGENTS.md"), "utf8");
+    expect(block).not.toContain("## Workflows");
+    expect(block).not.toContain(".factory/workflows/demo/SKILL.md");
+    expect(block).toContain("## Pipeline");
+    expect(block).toContain("1. `demo`");
+  });
+
+  test("a factory with no workflows gets no Workflows section", async () => {
+    const repo = await makeBuildRepo({
+      ".factory/skills/demo/SKILL.md":
+        "---\nname: demo\ndescription: Demo. Use when testing.\n---\n\n# Demo\n",
+      ".factory/metafab.yaml": "agents: [codex]\nmetafab-skill: false\n",
+    });
+
+    await build(repo.root);
+
+    const block = await readFile(repo.path("AGENTS.md"), "utf8");
+    expect(block).not.toContain("## Workflows");
+    expect(block).toContain("## Factory source");
+  });
+});
+
 const unreadableSkip = process.platform === "win32" || process.getuid?.() === 0;
 
 describe("unreadable installed paths", () => {
