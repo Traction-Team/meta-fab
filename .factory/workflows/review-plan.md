@@ -1,5 +1,4 @@
 ---
-name: review-plan
 description: Cold review of one or more draft plans, always in a fresh sub-agent that did not write them. It reads the plans against the specs they implement and the code they build on, and pokes holes - unscoped work, unhandled edge cases, failure paths, unstated assumptions, wrong names, owns and needs that do not fit, tests and proof that would not catch a broken build. It grades each gap as a BLOCKER, GAP, or NOTE with the question it raises, and returns one short report with a verdict. It never edits. plan-feature starts it after writing plans. Use it for "review-plan", "cold review this plan", or "poke holes in <plans>/<plan>.md".
 ---
 
@@ -95,3 +94,5 @@ NOT CHECKED
 
 VERDICT: <rework | ready after the blockers | ready>
 ```
+
+End of review-plan.

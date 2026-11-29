@@ -21,11 +21,11 @@ The brief:
 
 ```text
 You are the worker for <plans>/<plan>.md (<label>), in your own worktree.
-Load the build-plan workflow and build <plans>/<plan>.md. You are the worker:
+Read .factory/workflows/build-plan.md and follow it to build <plans>/<plan>.md. You are the worker:
 step 0 renames this branch to <type>/<plan-file-stem> before the claim.
 <Stacked on <branch> (#<pr>).> The trunk was proved green at <sha>; do not re-run the baseline.
 Start every sub-agent as the sub-agents section of build-plan says.
-End with build-plan's TL;DR as your final message.
+End with build-plan's final brief as your final message.
 ```
 
 From the JSON, keep `result.path` and `result.agentTerminalHandle` (an older runtime returns only `result.startupTerminal.handle`). Step 6 reports both.
@@ -37,22 +37,22 @@ Create each worker with `create_thread`, all of them in one turn:
 - `intent`: `parallel-work`. `title`: `<label> <plan-file-stem>`, such as `A1 1.020-cli-fixes`.
 - `prompt`: the brief below.
 
-A fresh orb checks out the repository's default branch and runs the repository's orb setup script when it has one, so the worker starts on the trunk with the skills installed and nothing to set up, and it creates the plan's branch itself.
+A fresh orb checks out the repository's default branch and runs the repository's orb setup script when it has one, so the worker starts on the trunk with the factory built and nothing to set up, and it creates the plan's branch itself.
 
 ```text
 You are the worker for <plans>/<plan>.md (<label>), in your own orb.
 Create the plan's branch first: git fetch origin && git switch -c <type>/<plan-file-stem> <base>
-Then load the build-plan workflow and build <plans>/<plan>.md on that branch.
+Then read .factory/workflows/build-plan.md and follow it to build <plans>/<plan>.md on that branch.
 <Stacked on <branch> (#<pr>).> The trunk was proved green at <sha>; do not re-run the baseline.
 Start every sub-agent as the sub-agents section of build-plan says; create no other threads.
-End with build-plan's TL;DR as your final message.
+End with build-plan's final brief as your final message.
 ```
 
 `<base>` is `origin/<trunk>`, or `origin/<branch below>` for a stacked plan. The plan's stem is its file name without `.md`; take the type from the plan's title.
 
 `create_thread` nests each worker under this thread. Once the workers are started, move each one to the top level with `update_thread` (`thread`: the worker's thread, `parent_thread: null`; it is in the `amp` module, through `code_exec`), one call per worker, so every plan sits in the thread list on its own. Leave the workers' own sub-agent threads nested under their worker.
 
-Do not ask the workers to reply to this thread and do not wait for them: each worker's TL;DR is in its own thread, where the developer reviews it. Keep each thread URL; step 6 reports them.
+Do not ask the workers to reply to this thread and do not wait for them: each worker's brief is in its own thread, where the developer reviews it. Keep each thread URL; step 6 reports them.
 
 <!-- factory:case worktree -->
 Create each worker's worktree beside this checkout:
@@ -67,9 +67,9 @@ The brief:
 
 ```text
 You are the worker for <plans>/<plan>.md (<label>), in your own worktree.
-Load the build-plan workflow and build <plans>/<plan>.md on <branch>.
+Read .factory/workflows/build-plan.md and follow it to build <plans>/<plan>.md on <branch>.
 <Stacked on <branch> (#<pr>).> The trunk was proved green at <sha>; do not re-run the baseline.
 Start every sub-agent as the sub-agents section of build-plan says.
-End with build-plan's TL;DR as your final message.
+End with build-plan's final brief as your final message.
 ```
 <!-- factory:endswitch -->

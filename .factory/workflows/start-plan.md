@@ -1,6 +1,5 @@
 ---
-name: start-plan
-description: The orchestrator. It reads the ready plans from the roadmap and cuts them into waves whose owns paths do not collide when stacking is off, or into stacked chains when stacking is on, gets the person's approval, proves the trunk green once with setup then verify, and starts one worker per plan, which runs build-plan on the plan's branch in a workspace of its own. It does not watch the pull requests; on its next run it removes or archives the workspace of each merged plan, and cuts the next wave. It also answers what is ready, blocked and in flight. It never builds, marks ready, or merges. Use it on the trunk for "start the next plan", "pull the next chunk", "keep going", "run the queue", "start <plan>", or "what's ready".
+description: The orchestrator. It reads the ready plans from the roadmap and cuts them into waves whose owns paths do not collide when stacking is off, or into stacked chains when stacking is on, gets the person's approval, proves the trunk green once with setup then verify, and starts one worker per plan, which runs build-plan on the plan's branch in a workspace of its own. It does not watch the pull requests; on its next run it removes or archives the workspace of each merged plan, and cuts the next wave. It also answers what is ready, blocked and in flight. It never builds, marks a pull request ready, or merges. Use it on the trunk for "start the next plan", "pull the next chunk", "keep going", "run the queue", "start <plan>", or "what's ready".
 ---
 
 # start-plan
@@ -11,7 +10,7 @@ A **wave** is the set of plans that go out in parallel at one time. Every plan i
 
 With `stacking` on there are **chains** instead: a plan whose `needs` has not merged is ready, and it is built on the need's branch. The chain goes out in one go, in stack order. Step 2 says how the two shapes differ.
 
-**Never** merge a pull request, mark one ready, or write the landing commit. A person merges. `build-plan` writes the landing bookkeeping on the plan's own branch before it hands over, and `finish-plan` keeps it current.
+**Never** merge a pull request, mark one ready, or write the landing commit. A person merges. `build-plan` writes the landing bookkeeping on the plan's own branch and marks its pull request ready (unless it is held), and `finish-plan` keeps it current.
 
 The settings are read from `docs/factory.md`: `trunk`, `verify`, `setup`, `agent`, `orca-repo`, `stacking`, `plans` and `roadmap`.
 
@@ -77,19 +76,19 @@ Run the gate once, here, for the whole wave or chain:
 
 Then start one worker per approved plan.
 
-<!-- factory:import ../../partials/workers.md -->
+<!-- factory:import ../partials/workers.md -->
 
 **Do not follow a worker.** Do not open its workspace or thread and do not read its terminal or transcript to see how it is going. Its fresh context is the reason it builds the plan well.
 
 ### Then
 
-When the workers are started, go to step 6 and report. Do not watch the pull requests: the worker opens a merge-safe draft and hands the developer a TL;DR, the developer reviews it (with `finish-plan` for feedback), and a person merges. The next run of `start-plan` picks up from origin.
+When the workers are started, go to step 6 and report. Do not watch the pull requests: the worker builds, hands over a merge-safe pull request, marks it ready unless it is held, settles CI and the remote reviewers, and ends with a one-screen brief; the developer reviews it (with `finish-plan` for feedback), and a person merges. The next run of `start-plan` picks up from origin.
 
 ## 4. Clean up merged plans
 
 On a later run ("keep going", "start the next plan"):
 
-<!-- factory:import ../../partials/worker-cleanup.md -->
+<!-- factory:import ../partials/worker-cleanup.md -->
 
 `build-plan` already wrote the landing commit on the branch, so the merge leaves nothing to write on `trunk`. For each merged pull request:
 
@@ -120,4 +119,6 @@ Stop once the workers are started, when nothing is ready, when every remaining p
 4. Each merge you cleaned up: the plan, the pull request, and the workspace you removed or archived.
 5. Each pull request closed without merging, and the branch it left on origin.
 6. What stopped the run.
-7. What happens next: each worker opens a merge-safe draft pull request and ends with a TL;DR in its own workspace; the developer reviews it there, gives feedback or says "looks good", a person merges, and then `start-plan` runs again.
+7. What happens next: each worker hands over a merge-safe pull request, ready for review unless it is held, and ends with a brief in its own workspace; the developer reviews it there, gives feedback or says "done", a person merges, and then `start-plan` runs again.
+
+End of start-plan.

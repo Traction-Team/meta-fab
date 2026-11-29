@@ -1,5 +1,4 @@
 ---
-name: review-branch
 description: Cold code review of one branch, always in a fresh sub-agent that did not write the code. It reads the diff against a base and the specs it implements, reads every changed file in full, grades each defect as a BLOCKER, RISK or NOTE with a concrete failure and file:line, and returns one short report with a coverage count and a verdict. It never edits, commits or pushes. build-plan and finish-plan start it after implementation. Use it for "review-branch", "cold review this branch", or "review the fix commits since <sha>".
 ---
 
@@ -55,6 +54,17 @@ Assume the author is competent and the branch is still wrong somewhere. Go throu
 - Is a failure swallowed, retried forever, or reported as success?
 - Is there a test that fails without this change? Name the missing one.
 
+**Tests** (every branch that adds or changes tests)
+
+Tests cost every later build time to run and to change. Read the tests the branch adds or changes for redundancy, not only for gaps; a test that was already on the base is out of scope.
+- The same rule asserted at more than one layer: keep it where it is implemented, plus at most one wiring case per caller.
+- Cases that take the same branch of the code with different inputs.
+- A test that only mirrors the implementation: it asserts calls to collaborators it mocked, a snapshot of what the branch just produced, a constant, or that code runs without throwing.
+- Copy or messages asserted word for word where the exact words are not a contract.
+- A fixture or harness rebuilt in a new file when one already exists.
+
+Report them as **one** NOTE listing each test to delete or merge by `file:line`, with the test that already guards its rule. It needs no concrete failure.
+
 **State and lifecycle**
 - For every new status, enum value or nullable field the diff adds, list each writer and each reader. Then check every path that ends the row's parent early: a cancel, a failure, a retry, a cleanup sweep. What is left pending when one of them runs?
 - What happens when the work runs twice, or stops between an external call and the step that records it?
@@ -104,6 +114,7 @@ Your final message is the report. The session that started you parses it, so kee
 ```text
 <branch> — <n> blockers, <n> risks, <n> notes.
 COVERAGE: read <n> of <m> changed files.
+TESTS: +<t> test lines, +<c> code lines.
 
 BLOCKERS
 - B1 path/file.ts:42 — the defect in one sentence.
@@ -122,3 +133,5 @@ VERDICT: <block | merge after the blockers | merge>
 ```
 
 Count `m` from the `git diff --name-only` list and `n` from the files you read in full. Every unread file that is not a test, a fixture or generated goes by name under NOT CHECKED: the count alone lets a gap hide.
+
+End of review-branch.

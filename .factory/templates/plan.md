@@ -57,6 +57,12 @@ How it works, in the real module, function and type names. Explain what a builde
 
 - <an outcome someone who did not build it can observe>
 
+## Verification and release
+
+<!-- Delete this section unless it says something. A spike, exploratory work, or a design the developer wants to see working before anyone reviews it gets this line, and build-plan then keeps its pull request a draft: -->
+
+**Review:** hold as draft — <reason>
+
 ## Out of scope
 
 - <work a reader might expect here, and the plan or intake note that picks it up>

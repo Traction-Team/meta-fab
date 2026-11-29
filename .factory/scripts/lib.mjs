@@ -43,6 +43,7 @@ export const DEFAULTS = Object.freeze({
   features: '',
   stacking: 'off',
   'review-bots': '',
+  handover: 'ready',
   'docs-changes': 'pull-request',
   approvers: '',
   'check-changed': '',
@@ -61,6 +62,7 @@ export const PLAN_NAMES = ['numbered', 'dated'];
 export const STACKING = ['on', 'off'];
 export const DOCS_CHANGES = ['direct', 'pull-request'];
 export const RELEASE = ['on', 'off'];
+export const HANDOVER = ['ready', 'draft'];
 
 export const PLAN_STATUSES = ['draft', 'ready', 'building', 'merged', 'live', 'dropped', 'superseded'];
 /** Statuses whose pull request has merged, so a plan that `needs` one is free to start. */
