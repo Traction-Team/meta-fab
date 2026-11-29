@@ -685,8 +685,8 @@ describe("import validation", () => {
         level: "warning",
         file: ".factory/skills/hello/SKILL.md",
         line: 8,
-        message: ".factory/skills/hello/SKILL.md has factory: directives, which need format: 2",
-        fix: "Set format: 2 in .factory/factory.yaml, or remove the directives",
+        message: ".factory/skills/hello/SKILL.md has factory: directives, which need format: 2 or later",
+        fix: "Set format: 2 or later in .factory/factory.yaml, or remove the directives",
       },
     ]);
 

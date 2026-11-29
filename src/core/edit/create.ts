@@ -2,7 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { MetafabError } from "../../errors.js";
 import type { ErrorProblem, Problem } from "../../errors.js";
-import { readdirTyped } from "../../util/fs.js";
+import { pathExists, readdirTyped } from "../../util/fs.js";
 import { isSingleLine } from "../../util/text.js";
 import { discoverSkills } from "../factory/discovery.js";
 import { parseFactoryYaml } from "../factory/factory-yaml.js";
@@ -11,15 +11,24 @@ import type { FactoryFormat } from "../factory/format.js";
 import { FORMAT_2_RESERVED, RESERVED_CONTAINERS, skillFile } from "../factory/validate.js";
 import { writeTextAtomically } from "./files.js";
 import { normaliseCreatePath } from "./paths.js";
-import { skillFileText } from "./skill.js";
+import { skillFileText, workflowFileText } from "./skill.js";
+
+export interface CreateOptions {
+  /** Write a `SKILL.md` even where a workflow file would be the default. */
+  skill?: boolean;
+}
 
 export interface CreatePlan {
   root: string;
   factoryDir: string;
   relDir: string;
   name: string;
-  /** Absolute path of the SKILL.md file to write. */
-  skillPath: string;
+  /** Absolute path of the file to write: a `SKILL.md`, or a workflow file. */
+  filePath: string;
+  /** Repository-relative path of that file, as the command reports it. */
+  file: string;
+  /** Whether the file is a workflow file rather than a `SKILL.md`. */
+  workflow: boolean;
 }
 
 function problem(file: string, message: string, fix: string): ErrorProblem {
@@ -54,15 +63,19 @@ function factoryPath(relDir: string): string {
   return relDir === "" ? ".factory" : `.factory/${relDir}`;
 }
 
-async function hasSkillFile(directory: string): Promise<boolean> {
+async function hasFile(directory: string, name: string): Promise<boolean> {
   try {
     const entries = await readdirTyped(directory);
-    return entries.some((entry) => entry.name === "SKILL.md" && entry.isFile());
+    return entries.some((entry) => entry.name === name && entry.isFile());
   } catch {
     // A directory that cannot be read holds no confirmable skill here. Discovery records it
     // as skipped, and the unreadable checks in planCreate refuse the create with a problem.
     return false;
   }
+}
+
+function hasSkillFile(directory: string): Promise<boolean> {
+  return hasFile(directory, "SKILL.md");
 }
 
 async function hasChildSkill(directory: string, prefix = ""): Promise<string | undefined> {
@@ -99,14 +112,28 @@ async function isExistingFile(target: string): Promise<boolean> {
  * Validates a create request without touching the filesystem. The command resolves the
  * description after this, so an invalid path is reported before a prompt.
  */
-export async function planCreate(root: string, input: string): Promise<CreatePlan> {
+export async function planCreate(
+  root: string,
+  input: string,
+  options: CreateOptions = {},
+): Promise<CreatePlan> {
   const resolved = normaliseCreatePath(input);
   const factoryDir = path.join(root, ".factory");
   const target = path.join(factoryDir, ...resolved.segments);
-  const file = `.factory/${resolved.relDir}/SKILL.md`;
 
   const first = resolved.segments[0];
   const format = await factoryFormat(factoryDir);
+  // In format 3 a path of exactly `workflows/<name>` makes a workflow file, which
+  // `build` never installs; `--skill` asks for the SKILL.md form instead.
+  const workflowFile =
+    options.skill !== true &&
+    supportsFeature(format, "workflowFiles") &&
+    resolved.segments.length === 2 &&
+    first === "workflows";
+  const workflowPath = `${target}.md`;
+  const file = workflowFile
+    ? `.factory/${resolved.relDir}.md`
+    : `.factory/${resolved.relDir}/SKILL.md`;
   if (
     supportsFeature(format, "automations") &&
     first !== undefined &&
@@ -151,30 +178,69 @@ export async function planCreate(root: string, input: string): Promise<CreatePla
     }
   }
 
-  if (await isExistingFile(target)) {
-    const message = `Cannot create .factory/${resolved.relDir}/SKILL.md: .factory/${resolved.relDir} is not a directory.`;
-    throw createError("create-target-not-directory", message, [
-      problem(`.factory/${resolved.relDir}`, message, "Move the file or choose another path"),
-    ]);
+  if (workflowFile) {
+    // Any form of the name that already exists blocks the create: the file itself,
+    // a `workflow.md` folder, or a `SKILL.md` workflow of the same name.
+    if (await pathExists(workflowPath)) {
+      const message = `A workflow already exists at ${file}.`;
+      throw createError("create-target-exists", message, [
+        problem(file, message, "Choose a different name or rename the existing workflow"),
+      ]);
+    }
+
+    for (const existingName of ["workflow.md", "SKILL.md"]) {
+      if (!(await hasFile(target, existingName))) continue;
+      const existing = `.factory/${resolved.relDir}/${existingName}`;
+      const message = `A workflow already exists at ${existing}.`;
+      throw createError("create-target-exists", message, [
+        problem(existing, message, "Choose a different name or rename the existing workflow"),
+      ]);
+    }
+  } else {
+    if (await isExistingFile(target)) {
+      const message = `Cannot create .factory/${resolved.relDir}/SKILL.md: .factory/${resolved.relDir} is not a directory.`;
+      throw createError("create-target-not-directory", message, [
+        problem(`.factory/${resolved.relDir}`, message, "Move the file or choose another path"),
+      ]);
+    }
+
+    if (await hasSkillFile(target)) {
+      const message = `A skill already exists at .factory/${resolved.relDir}.`;
+      throw createError("create-target-exists", message, [
+        problem(file, message, "Choose a different path or rename the existing skill"),
+      ]);
+    }
+
+    const nested = await hasChildSkill(target);
+    if (nested !== undefined) {
+      const message = `The path "${input}" would contain the skill "${nested}".`;
+      throw createError("create-contains-skill", message, [
+        problem(
+          `.factory/${resolved.relDir}/${nested}/SKILL.md`,
+          message,
+          "Choose a path that does not contain an existing skill directory",
+        ),
+      ]);
+    }
   }
 
-  if (await hasSkillFile(target)) {
-    const message = `A skill already exists at .factory/${resolved.relDir}.`;
-    throw createError("create-target-exists", message, [
-      problem(file, message, "Choose a different path or rename the existing skill"),
-    ]);
-  }
-
-  const nested = await hasChildSkill(target);
-  if (nested !== undefined) {
-    const message = `The path "${input}" would contain the skill "${nested}".`;
-    throw createError("create-contains-skill", message, [
-      problem(
-        `.factory/${resolved.relDir}/${nested}/SKILL.md`,
-        message,
-        "Choose a path that does not contain an existing skill directory",
-      ),
-    ]);
+  // Names are unique across skills and workflows. Discovery drops a workflow
+  // file whose frontmatter does not parse, so its name is reserved here from the
+  // paths on disk, whether or not they load.
+  if (supportsFeature(format, "workflowFiles")) {
+    const workflowDir = path.join(factoryDir, "workflows", resolved.name);
+    const forms: [string, string][] = [
+      [`.factory/workflows/${resolved.name}.md`, `${workflowDir}.md`],
+      [`.factory/workflows/${resolved.name}/workflow.md`, path.join(workflowDir, "workflow.md")],
+      [`.factory/workflows/${resolved.name}/SKILL.md`, path.join(workflowDir, "SKILL.md")],
+    ];
+    for (const [existing, existingPath] of forms) {
+      if (!(await pathExists(existingPath))) continue;
+      const message = `A workflow named "${resolved.name}" already exists at ${existing}.`;
+      throw createError("create-duplicate-name", message, [
+        problem(existing, message, "Choose another name or rename the existing workflow"),
+      ]);
+    }
   }
 
   const discovery = await discoverSkills(root, format);
@@ -185,6 +251,16 @@ export async function planCreate(root: string, input: string): Promise<CreatePla
     const message = `A skill named "${resolved.name}" already exists at ${skillFile(clash)}.`;
     throw createError("create-duplicate-name", message, [
       problem(file, message, "Choose another name or rename the existing skill"),
+    ]);
+  }
+
+  // Names are unique across skills and workflows, so a workflow file elsewhere
+  // blocks the name just as a skill directory does.
+  const workflowClash = discovery.workflows.find((workflow) => workflow.name === resolved.name);
+  if (workflowClash !== undefined) {
+    const message = `A workflow named "${resolved.name}" already exists at ${workflowClash.file}.`;
+    throw createError("create-duplicate-name", message, [
+      problem(workflowClash.file, message, "Choose another name or rename the existing workflow"),
     ]);
   }
 
@@ -200,9 +276,9 @@ export async function planCreate(root: string, input: string): Promise<CreatePla
 
   // A directory below the target that cannot be read may hold the skill directory that makes
   // the new skill nested (rule 3), so refuse instead of writing a path the loader rejects.
-  const unreadableChild = discovery.skipped.find((relDir) =>
-    relDir.startsWith(`${resolved.relDir}/`),
-  );
+  const unreadableChild = workflowFile
+    ? undefined
+    : discovery.skipped.find((relDir) => relDir.startsWith(`${resolved.relDir}/`));
   if (unreadableChild !== undefined) {
     const message = `Cannot create .factory/${resolved.relDir}/SKILL.md: ${factoryPath(unreadableChild)} cannot be read.`;
     throw createError("create-path-unreadable", message, [
@@ -232,7 +308,9 @@ export async function planCreate(root: string, input: string): Promise<CreatePla
     factoryDir,
     relDir: resolved.relDir,
     name: resolved.name,
-    skillPath: path.join(target, "SKILL.md"),
+    filePath: workflowFile ? workflowPath : path.join(target, "SKILL.md"),
+    file,
+    workflow: workflowFile,
   };
 }
 
@@ -257,14 +335,22 @@ export function validateDescription(description: string, file = "description"): 
   return trimmed;
 }
 
-export async function writeCreatedSkill(plan: CreatePlan, description: string): Promise<void> {
-  const text = skillFileText(plan.name, validateDescription(description));
-  await writeTextAtomically(plan.skillPath, text);
+export async function writeCreatedFile(plan: CreatePlan, description: string): Promise<void> {
+  const valid = validateDescription(description);
+  const text = plan.workflow
+    ? workflowFileText(plan.name, valid)
+    : skillFileText(plan.name, valid);
+  await writeTextAtomically(plan.filePath, text);
 }
 
-/** Plans, validates and writes a new skill. */
-export async function createSkill(root: string, input: string, description: string): Promise<CreatePlan> {
-  const plan = await planCreate(root, input);
-  await writeCreatedSkill(plan, description);
+/** Plans, validates and writes a new skill or, in format 3, a workflow file. */
+export async function createSkill(
+  root: string,
+  input: string,
+  description: string,
+  options: CreateOptions = {},
+): Promise<CreatePlan> {
+  const plan = await planCreate(root, input, options);
+  await writeCreatedFile(plan, description);
   return plan;
 }

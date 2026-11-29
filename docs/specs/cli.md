@@ -23,7 +23,7 @@ The npm package is `@seasb/metafab`. It provides the `metafab` command and requi
 
 Use the scoped package name with `npx` unless the project already installs it. The unscoped `metafab` package is unrelated.
 
-A factory with `format: 2` needs Metafab 2 or later. Metafab 1 refuses a fab whose factory is format 2 at `import` and `update` with exit code 4 (`Unknown factory format 2`), and reports `"format" must be the integer 1` with exit code 1 when `check`, `build` or `publish` reads a repository's own `.factory/factory.yaml` that is format 2; `publish` fails this way because it runs `check` first. Prereleases are published under the npm dist-tag `next` and never under `latest`.
+A factory with `format: 2` needs Metafab 2 or later, and one with `format: 3` needs Metafab 2.1 or later. An older Metafab refuses a fab whose factory format it does not know at `import` and `update` with exit code 4 (`Unknown factory format 3`), and reports a rule 7 error that names the formats it reads, with exit code 1, when `check`, `build` or `publish` reads a repository's own `.factory/factory.yaml` that is newer (`"format" must be the integer 1` in Metafab 1, `"format" must be 1 or 2` in Metafab 2.0); `publish` fails this way because it runs `check` first. Prereleases are published under the npm dist-tag `next` and never under `latest`.
 
 Git is required only for Git-based fab sources, and to read or write an [environment selection](environments.md#selecting-an-environment) in Git config.
 
@@ -122,7 +122,7 @@ Run `metafab init` again to adopt a skill added directly to a managed destinatio
 
 | Command | Behaviour |
 | --- | --- |
-| `metafab create <path> [--description <text>]` | Creates `.factory/<path>/SKILL.md` with valid frontmatter. The last path segment is the skill name |
+| `metafab create <path> [--description <text>] [--skill]` | Creates `.factory/<path>/SKILL.md` with valid frontmatter, or in format 3 `.factory/workflows/<name>.md` for a workflow. The last path segment is the name |
 | `metafab pipeline add <workflow> [--after <workflow>] [--stop <text>]` | Adds an existing workflow to the pipeline, at the end or after `--after` |
 | `metafab pipeline remove <workflow>` | Removes a workflow from the pipeline. The workflow file does not change |
 
@@ -130,13 +130,15 @@ To rename a skill, move its directory and change `name` in its `SKILL.md`; for a
 
 `pipeline remove` refuses an entry whose `factory.yaml` anchor another entry aliases: it exits with code 1, changes nothing, and the suggested fix is `Remove the alias to <anchor> first`.
 
-The path places the skill. For example, `metafab create workflows/review-slice` creates a workflow, and `metafab create review/security` creates a skill in the `review` group.
+The path places the skill or workflow. For example, `metafab create workflows/review-slice` creates a workflow, and `metafab create review/security` creates a skill in the `review` group.
 
-`create` requires a non-empty description. It uses `--description` when present, asks for the description when standard input is a terminal, and exits with code 2 without changing files when neither source is available. The generated file contains `name` and `description` frontmatter, followed by a heading made from the skill name and an empty body.
+In a format 3 factory, a path of exactly `workflows/<name>` writes the workflow file `.factory/workflows/<name>.md`, which agents read in place and `build` never installs. `--skill` writes `.factory/workflows/<name>/SKILL.md` instead, which `build` installs. Every other path, and every path in a format 1 or 2 factory, writes a `SKILL.md`, and `--skill` there changes nothing.
+
+`create` requires a non-empty description. It uses `--description` when present, asks for the description when standard input is a terminal, and exits with code 2 without changing files when neither source is available. A generated `SKILL.md` contains `name` and `description` frontmatter; a workflow file contains `description` frontmatter and no `name`. Both end with a heading made from the name and an empty body.
 
 Before writing, `create` validates the resulting name. It refuses a path inside an existing skill directory, a path that would contain an existing skill directory, and a path that is itself a [reserved top-level directory](factory-format.md#reserved-names), such as `workflows`.
 
-`create` stops when the name is not unique in the factory, including a skill directory it cannot read. It prints the new path and does not run `build`.
+`create` stops when the name is not unique in the factory, including a skill directory it cannot read, and when any form of a workflow's name already exists. It prints the new path, then `Run metafab build to install the change.` for a `SKILL.md` or `Agents read it in place from .factory/.` for a workflow file. It does not run `build`.
 
 Metafab does not create templates, scripts, or other files. Create them directly.
 
@@ -175,7 +177,7 @@ With `--json`, `map` also includes each skill's path and frontmatter.
 
 With `--env`, `check` compares the installed output with a build for that selection.
 
-In a format 2 factory, `check` validates every directive branch and every conditional skill whatever the selection; only the comparison with installed output depends on it.
+In a format 2 or later factory, `check` validates every directive branch and every conditional skill whatever the selection; only the comparison with installed output depends on it.
 
 When items 1 to 4 include an error, items 7 and 8 are not checked, and `check` says so with one warning.
 

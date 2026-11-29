@@ -1,6 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { parseFactoryYaml, rule5NameFormat, rule10ReservedPrefix, validateFactory } from "../../../src/core/factory/index.js";
-import type { Factory, Skill } from "../../../src/core/factory/index.js";
+import {
+  parseFactoryYaml,
+  rule1WorkflowDescription,
+  rule5NameFormat,
+  rule10ReservedPrefix,
+  validateFactory,
+} from "../../../src/core/factory/index.js";
+import type { Factory, Skill, Workflow } from "../../../src/core/factory/index.js";
 
 const FILE = ".factory/factory.yaml";
 
@@ -180,6 +186,7 @@ describe("format", () => {
     ["+2", 2],
     ["0x2", 2],
     ["0o2", 2],
+    ["3", 3],
   ])("accepts the YAML 1.2 integer literal %s as format %i", (literal, format) => {
     const result = parse(`format: ${literal}\nname: mark4\n`);
 
@@ -187,7 +194,7 @@ describe("format", () => {
     expect(result.yaml?.format).toBe(format);
   });
 
-  test.each(["1.0", "1.00", "1e0", "2.0", '"2"', "3"])("rejects the format %s", (literal) => {
+  test.each(["1.0", "1.00", "1e0", "2.0", "3.0", '"2"', "4"])("rejects the format %s", (literal) => {
     const result = parse(`format: ${literal}\nname: mark4\n`);
 
     expect(result.yaml).toBeUndefined();
@@ -196,8 +203,8 @@ describe("format", () => {
         level: "error",
         file: FILE,
         line: 1,
-        message: '"format" must be 1 or 2',
-        fix: "Set format: 2 to use env and skills, or format: 1",
+        message: '"format" must be 1, 2 or 3',
+        fix: "Set format: 3 to use workflow files, or format: 2 for env and skills, or format: 1",
       },
     ]);
   });
@@ -226,8 +233,8 @@ describe("format", () => {
         level: "error",
         file: FILE,
         line: 1,
-        message: '"format" must be 1 or 2',
-        fix: "Set format: 2 to use env and skills, or format: 1",
+        message: '"format" must be 1, 2 or 3',
+        fix: "Set format: 3 to use workflow files, or format: 2 for env and skills, or format: 1",
       },
     ]);
   });
@@ -368,6 +375,7 @@ describe("validateFactory", () => {
           frontmatterLines: { start: 1, end: 3 },
         },
       ],
+      workflows: [],
       problems: [],
     };
 
@@ -375,5 +383,40 @@ describe("validateFactory", () => {
 
     expect(problems).toHaveLength(1);
     expect(problems[0]?.message).toBe('SKILL.md is missing a "name" field');
+  });
+});
+
+describe("rule 1 for a workflow file", () => {
+  const workflow = (overrides: Partial<Workflow>): Workflow => ({
+    name: "demo",
+    file: ".factory/workflows/demo.md",
+    ...overrides,
+  });
+
+  test.each([
+    ["empty", { description: "", descriptionLine: 2 }],
+    ["not a string", { descriptionLine: 2 }],
+  ])("reports a %s description on its line", (_label, overrides) => {
+    expect(rule1WorkflowDescription(workflow(overrides))).toEqual([
+      {
+        level: "error",
+        file: ".factory/workflows/demo.md",
+        line: 2,
+        message: '"description" must be a non-empty string',
+        fix: "Write a one-line description",
+      },
+    ]);
+  });
+
+  test("reports a missing description on line 1", () => {
+    expect(rule1WorkflowDescription(workflow({}))).toEqual([
+      {
+        level: "error",
+        file: ".factory/workflows/demo.md",
+        line: 1,
+        message: 'The workflow file is missing a "description" field',
+        fix: "Add a description field",
+      },
+    ]);
   });
 });

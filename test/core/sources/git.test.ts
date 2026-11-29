@@ -495,6 +495,34 @@ describe("git sources", { timeout: 60_000 }, () => {
     }
   });
 
+  test("accepts a format 3 fab with a workflow file", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "metafab-git-format-3-"));
+    const work = path.join(root, "work");
+    const repo = path.join(root, "repo.git");
+    try {
+      await runGitIn(root, ["init", "-q", "-b", "main", work]);
+      await runGitIn(work, ["config", "user.name", "Metafab Test"]);
+      await runGitIn(work, ["config", "user.email", "metafab@example.com"]);
+      await mkdir(path.join(work, ".factory", "workflows"), { recursive: true });
+      await writeFile(path.join(work, ".factory", "factory.yaml"), "format: 3\nname: sample\n");
+      await writeFile(
+        path.join(work, ".factory", "workflows", "a.md"),
+        "---\ndescription: A.\n---\n\n# A\n",
+      );
+      await runGitIn(work, ["add", "-A"]);
+      await runGitIn(work, ["commit", "-qm", "format 3 factory"]);
+      await runGitIn(root, ["clone", "-q", "--bare", work, repo]);
+
+      const resolved = await resolveGit(gitSpec(repo));
+      const fetched = await fetchFab(resolved, options());
+
+      expect(await pathExists(path.join(fetched.factoryDir, "factory.yaml"))).toBe(true);
+      expect(await pathExists(path.join(fetched.factoryDir, "workflows", "a.md"))).toBe(true);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   test("refuses an unknown factory format with the upgrade fix", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "metafab-git-format-3-"));
     const work = path.join(root, "work");
@@ -504,9 +532,9 @@ describe("git sources", { timeout: 60_000 }, () => {
       await runGitIn(work, ["config", "user.name", "Metafab Test"]);
       await runGitIn(work, ["config", "user.email", "metafab@example.com"]);
       await mkdir(path.join(work, ".factory"), { recursive: true });
-      await writeFile(path.join(work, ".factory", "factory.yaml"), "format: 3\nname: sample\n");
+      await writeFile(path.join(work, ".factory", "factory.yaml"), "format: 4\nname: sample\n");
       await runGitIn(work, ["add", "-A"]);
-      await runGitIn(work, ["commit", "-qm", "format 3 factory"]);
+      await runGitIn(work, ["commit", "-qm", "format 4 factory"]);
       await runGitIn(root, ["clone", "-q", "--bare", work, repo]);
 
       const resolved = await resolveGit(gitSpec(repo));
@@ -515,8 +543,8 @@ describe("git sources", { timeout: 60_000 }, () => {
         code: "invalid-fab",
         problems: [
           {
-            message: "Unknown factory format 3",
-            fix: "Use format 1 or 2, or upgrade @seasb/metafab",
+            message: "Unknown factory format 4",
+            fix: "Use format 1, 2 or 3, or upgrade @seasb/metafab",
           },
         ],
       });

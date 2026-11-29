@@ -125,7 +125,7 @@ describe("command help", () => {
   test("create --help works without its required path", async () => {
     const result = await help(["create", "--help"]);
     expect(result.code).toBe(ExitCode.Ok);
-    expect(result.stdout).toContain("Usage: metafab create <path> [--description <text>]");
+    expect(result.stdout).toContain("Usage: metafab create <path> [--description <text>] [--skill]");
     expect(result.stdout).toContain("--description <text>");
   });
 

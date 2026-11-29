@@ -287,7 +287,7 @@ describe("local path sources", () => {
   test("refuses an unknown factory format with the upgrade fix", async () => {
     await writeFile(
       path.join(sourceParent, ".factory", "factory.yaml"),
-      "format: 3\nname: sample-fab\n",
+      "format: 4\nname: sample-fab\n",
     );
 
     await expect(fetchSource(sourceParent)).rejects.toMatchObject({
@@ -295,8 +295,8 @@ describe("local path sources", () => {
       code: "invalid-fab",
       problems: [
         {
-          message: "Unknown factory format 3",
-          fix: "Use format 1 or 2, or upgrade @seasb/metafab",
+          message: "Unknown factory format 4",
+          fix: "Use format 1, 2 or 3, or upgrade @seasb/metafab",
         },
       ],
     });

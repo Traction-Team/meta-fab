@@ -11,6 +11,8 @@ export interface Factory {
   factoryYaml?: FactoryYaml;
   agentsMd?: string;
   skills: Skill[];
+  /** Every workflow, sorted by name: each workflow file, and each workflow skill. */
+  workflows: Workflow[];
   /** Format 2: what `.factory/automations/` holds; absent in format 1. */
   automations?: Automations;
   problems: Problem[];
@@ -62,4 +64,15 @@ export interface Skill {
   frontmatter: Record<string, unknown>;
   frontmatterLines: { start: number; end: number };
   title?: string;
+}
+
+export interface Workflow {
+  name: string;
+  /** Repository-relative path of the file an agent reads, such as `.factory/workflows/build-plan.md`. */
+  file: string;
+  description?: string;
+  /** The skill installed for this workflow, when its folder holds SKILL.md. */
+  skill?: Skill;
+  /** Line of `description` in `file`, for problems. */
+  descriptionLine?: number;
 }

@@ -48,7 +48,7 @@ export interface AdoptionPlan {
 }
 
 /** The part of a loaded factory that adoption needs. */
-export type AdoptionFactory = Pick<Factory, "skills"> | undefined;
+export type AdoptionFactory = Pick<Factory, "skills" | "workflows"> | undefined;
 
 export interface AdoptionRequired extends RequiredValue {
   moves: AdoptionMove[];
@@ -637,13 +637,15 @@ export function assertAdoptionAllowed(plan: AdoptionPlan): void {
 
 
 /**
- * Every name an existing factory skill answers to: its directory name and the
- * `name` in its frontmatter. Validation compares the frontmatter names, so a
- * skill whose directory and declared name disagree blocks a candidate that
- * matches either one. Skills that discovery dropped — an unparseable SKILL.md
- * never reaches this list — contribute nothing and cannot crash planning.
+ * Every name an existing factory skill or workflow answers to: a skill's
+ * directory name and the `name` in its frontmatter, and every workflow's name,
+ * because a name is unique across both. Validation compares the frontmatter
+ * names, so a skill whose directory and declared name disagree blocks a
+ * candidate that matches either one. Skills that discovery dropped — an
+ * unparseable SKILL.md never reaches this list — contribute nothing and cannot
+ * crash planning.
  */
-function factorySkillNames(factory: AdoptionFactory): Set<string> {
+function factoryNames(factory: AdoptionFactory): Set<string> {
   const names = new Set<string>();
 
   for (const skill of factory?.skills ?? []) {
@@ -655,6 +657,10 @@ function factorySkillNames(factory: AdoptionFactory): Set<string> {
     if (typeof declared === "string" && declared !== "") names.add(declared);
   }
 
+  for (const workflow of factory?.workflows ?? []) {
+    if (typeof workflow.name === "string" && workflow.name !== "") names.add(workflow.name);
+  }
+
   return names;
 }
 
@@ -663,8 +669,9 @@ function factorySkillNames(factory: AdoptionFactory): Set<string> {
  * destinations into `.factory/skills/`. It reads only; `applyAdoption` writes.
  *
  * `factory` supplies the names that already exist in `.factory/`. Pass `undefined`
- * when the repository has no factory yet. `incoming` lists skill names from a fab
- * that `import` is about to copy.
+ * when the repository has no factory yet. `incoming` lists the names of a fab's
+ * workflows, which `import` is about to copy: the copy replaces no file for
+ * them, so an adopted skill with one of those names would fail the build.
  */
 export async function planAdoption(
   root: string,
@@ -687,7 +694,7 @@ export async function planAdoption(
     else list.push(candidate);
   }
 
-  const factoryNames = factorySkillNames(factory);
+  const existingNames = factoryNames(factory);
   const incomingNames = new Set(incoming);
 
   for (const name of [...byName.keys()].sort()) {
@@ -695,7 +702,7 @@ export async function planAdoption(
     const first = sources[0]!;
 
     const inFactory =
-      factoryNames.has(name) ||
+      existingNames.has(name) ||
       (await lstatIfExists(absolute(absoluteRoot, `${FACTORY_SKILLS_DIRECTORY}/${name}`))) !== undefined;
     if (inFactory) {
       plan.blockers.push(factoryClash(name, first));

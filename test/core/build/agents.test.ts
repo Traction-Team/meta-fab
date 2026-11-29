@@ -43,6 +43,7 @@ function factoryWith(overrides: Partial<Factory>): Factory {
     root: "/repo",
     dir: "/repo/.factory",
     skills: [],
+    workflows: [],
     problems: [],
     ...overrides,
   };

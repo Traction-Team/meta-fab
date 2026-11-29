@@ -281,3 +281,39 @@ describe("metafab automations prompt", () => {
     expect(result.stderr).toContain("intake has nothing to do in this environment");
   });
 });
+
+describe("automations in a format 3 factory", () => {
+  const FORMAT_THREE = [
+    "format: 3",
+    "name: prompt-demo",
+    "",
+    "env:",
+    "  harness:",
+    "    description: The agent tool that runs the workflows",
+    "    values:",
+    "      opencode: { label: In OpenCode }",
+    "      amp: { label: In Amp }",
+    "",
+  ].join("\n");
+
+  test("lists the fixture's automations", async () => {
+    const repo = await promptRepo({ ".factory/factory.yaml": FORMAT_THREE });
+
+    const result = await runCli(["automations", "list"], { cwd: repo.root, tty: false });
+
+    expect(result.code, result.stderr).toBe(ExitCode.Ok);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toContain("intake  (enabled)");
+    expect(result.stdout).toContain("plan-intake  (enabled)");
+    expect(result.stdout).toContain("trigger:  schedule 0 8 * * 1,4 Australia/Sydney");
+  });
+
+  test("prints the prompt the same way", async () => {
+    const repo = await promptRepo({ ".factory/factory.yaml": FORMAT_THREE });
+
+    const result = await prompt(repo, ["--env", "harness=amp"]);
+
+    expect(result.code, result.stderr).toBe(ExitCode.Ok);
+    expect(result.stdout).toBe([FIRST, RUN_AMP, BODY, AFTER].join("\n\n") + "\n");
+  });
+});
