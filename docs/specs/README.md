@@ -2,6 +2,8 @@
 
 Metafab records a software factory in a repository. A factory defines how people and agents do work in that repository.
 
+The factory format has three versions: format 1, the original; format 2, which adds environments; and format 3, which adds workflow files, so a workflow can be a plain Markdown file that agents read in place rather than a skill ([Factory format](factory-format.md#workflows)).
+
 Version 1 has four responsibilities:
 
 1. Store the factory in an open `.factory/` format.
