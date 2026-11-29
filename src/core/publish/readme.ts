@@ -3,7 +3,7 @@ import path from "node:path";
 import { ExitCode, MetafabError } from "../../errors.js";
 import { isAbsentError } from "../../util/fs.js";
 import type { PublishConfig } from "../config/types.js";
-import type { Factory, Skill } from "../factory/index.js";
+import type { Factory, Skill, Workflow } from "../factory/index.js";
 import { importSourceForGitUrl, sourceWithoutCredentials } from "../sources/parse.js";
 
 const IMPORT_COMMAND = "npx @seasb/metafab import";
@@ -44,6 +44,19 @@ function skillLine(skill: Skill): string {
   return summary === undefined ? `- \`${skill.name}\`` : `- \`${skill.name}\` — ${summary}`;
 }
 
+/** A workflow's description, from its file, else from the skill installed beside it. */
+function workflowSummary(workflow: Workflow): string | undefined {
+  if (workflow.description !== undefined && workflow.description.trim() !== "") {
+    return workflow.description.trim();
+  }
+  return workflow.skill === undefined ? undefined : skillSummary(workflow.skill);
+}
+
+function workflowLine(workflow: Workflow): string {
+  const summary = workflowSummary(workflow);
+  return summary === undefined ? `- \`${workflow.name}\`` : `- \`${workflow.name}\` — ${summary}`;
+}
+
 /**
  * The source an importer names: the npm package when there is one, else the Git
  * URL without credentials, in the form `import` accepts (`https://` and
@@ -77,9 +90,8 @@ export function generateReadme(factory: Factory, publish: PublishConfig): string
     lines.push("");
   }
 
-  const workflows = factory.skills.filter((skill) => skill.isWorkflow);
-  if (workflows.length > 0) {
-    lines.push("## Workflows", "", ...workflows.map(skillLine), "");
+  if (factory.workflows.length > 0) {
+    lines.push("## Workflows", "", ...factory.workflows.map(workflowLine), "");
   }
 
   const skills = factory.skills.filter((skill) => !skill.isWorkflow);

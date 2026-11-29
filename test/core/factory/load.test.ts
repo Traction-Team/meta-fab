@@ -20,6 +20,37 @@ description: Demo skill. Use when testing.
 Body.
 `;
 
+function workflowFile(description = "Do the thing."): string {
+  return `---
+description: ${description}
+---
+
+# Do the thing
+
+Body.
+`;
+}
+
+function skillSource(name: string, description = "A skill."): string {
+  return `---
+name: ${name}
+description: ${description}
+---
+
+# ${name}
+`;
+}
+
+/** The plan's discovery fixture: both workflow-file forms, a skill and a pair. */
+const WORKFLOW_FILES = {
+  ".factory/workflows/a.md": workflowFile("Workflow a."),
+  ".factory/workflows/b/workflow.md": workflowFile("Workflow b."),
+  ".factory/workflows/b/notes.md": "# Notes\n\nSupporting text.\n",
+  ".factory/workflows/c/SKILL.md": skillSource("c"),
+  ".factory/workflows/d/workflow.md": workflowFile("Workflow d."),
+  ".factory/workflows/d/SKILL.md": skillSource("d"),
+};
+
 describe("loadFactory", () => {
   test("an empty .factory is valid and has no skills", async () => {
     const factory = await loadFactory(path.join(FIXTURES, "empty"));
@@ -100,7 +131,7 @@ describe("loadFactory", () => {
 
   test("reports pipeline problems even when factory.yaml is invalid", async () => {
     const repo = await makeRepo({
-      ".factory/factory.yaml": "format: 3\nname: mark4\npipeline:\n  - nope\n",
+      ".factory/factory.yaml": "format: 4\nname: mark4\npipeline:\n  - nope\n",
     });
     try {
       const factory = await loadFactory(repo.root);
@@ -111,8 +142,8 @@ describe("loadFactory", () => {
           level: "error",
           file: ".factory/factory.yaml",
           line: 1,
-          message: '"format" must be 1 or 2',
-          fix: "Set format: 2 to use env and skills, or format: 1",
+          message: '"format" must be 1, 2 or 3',
+          fix: "Set format: 3 to use workflow files, or format: 2 for env and skills, or format: 1",
         },
         {
           level: "error",
@@ -503,6 +534,210 @@ describe("automations", () => {
       const factory = await loadFactory(repo.root);
 
       expect(factory.problems).toEqual([]);
+    } finally {
+      await repo.cleanup();
+    }
+  });
+});
+
+describe("workflow files", () => {
+  test("a format 3 factory discovers both forms and keeps workflow skills", async () => {
+    const repo = await makeRepo({
+      ...WORKFLOW_FILES,
+      ".factory/factory.yaml": "format: 3\nname: demo\npipeline:\n  - a\n  - b\n  - c\n  - d\n",
+    });
+    try {
+      const factory = await loadFactory(repo.root);
+
+      expect(factory.problems).toEqual([]);
+      expect(factory.skills.map((skill) => skill.name)).toEqual(["c", "d"]);
+      expect(factory.workflows.map((workflow) => workflow.name)).toEqual(["a", "b", "c", "d"]);
+      expect(workflows(factory)).toBe(factory.workflows);
+
+      const a = factory.workflows.find((workflow) => workflow.name === "a");
+      expect(a?.file).toBe(".factory/workflows/a.md");
+      expect(a?.description).toBe("Workflow a.");
+      expect(a?.skill).toBeUndefined();
+
+      const b = factory.workflows.find((workflow) => workflow.name === "b");
+      expect(b?.file).toBe(".factory/workflows/b/workflow.md");
+      expect(b?.description).toBe("Workflow b.");
+      expect(b?.skill).toBeUndefined();
+
+      const c = factory.workflows.find((workflow) => workflow.name === "c");
+      expect(c?.file).toBe(".factory/workflows/c/SKILL.md");
+      expect(c?.skill?.name).toBe("c");
+
+      // `workflow.md` and `SKILL.md` in one folder are one workflow, and the
+      // description comes from the file an agent reads.
+      const d = factory.workflows.find((workflow) => workflow.name === "d");
+      expect(d?.file).toBe(".factory/workflows/d/workflow.md");
+      expect(d?.description).toBe("Workflow d.");
+      expect(d?.skill?.name).toBe("d");
+
+      // A `.md` file inside a workflow folder is a supporting file.
+      expect(factory.workflows.map((workflow) => workflow.file)).not.toContain(
+        ".factory/workflows/b/notes.md",
+      );
+    } finally {
+      await repo.cleanup();
+    }
+  });
+
+  test("pairs a workflow skill with workflow.md only in the same folder", async () => {
+    const repo = await makeRepo({
+      ".factory/factory.yaml": "format: 3\nname: demo\n",
+      ".factory/workflows/group/x/SKILL.md": skillSource("x"),
+      ".factory/workflows/x/workflow.md":
+        "---\ndescription: Workflow x.\n---\n\n# X\n\n<!-- factory:import ../../partials/missing.md -->\n",
+    });
+    try {
+      const factory = await loadFactory(repo.root);
+
+      const x = factory.workflows.filter((workflow) => workflow.name === "x");
+      expect(x.map((workflow) => workflow.file)).toEqual([
+        ".factory/workflows/group/x/SKILL.md",
+        ".factory/workflows/x/workflow.md",
+      ]);
+      expect(x[1]?.skill).toBeUndefined();
+      expect(factory.problems).toEqual([
+        {
+          level: "error",
+          file: ".factory/workflows/group/x/SKILL.md",
+          line: 1,
+          message: 'Two workflows are named "x"',
+          fix: "Keep one of them",
+        },
+        {
+          level: "error",
+          file: ".factory/workflows/x/workflow.md",
+          line: 1,
+          message: 'Two workflows are named "x"',
+          fix: "Keep one of them",
+        },
+        {
+          level: "error",
+          file: ".factory/workflows/x/workflow.md",
+          line: 7,
+          message: 'Import "../../partials/missing.md" does not exist',
+          fix: "Add the file, or write the path of a file in .factory/",
+        },
+      ]);
+    } finally {
+      await repo.cleanup();
+    }
+  });
+
+  test("reports workflow file problems with file and line", async () => {
+    const repo = await makeRepo({
+      ".factory/factory.yaml": "format: 3\nname: demo\n",
+      ".factory/workflows/nodesc.md": "# No frontmatter\n\nBody.\n",
+      ".factory/workflows/twoline.md": '---\ndescription: "One\\nTwo"\n---\n\n# Two\n',
+      ".factory/workflows/README.md": workflowFile("Read me."),
+      ".factory/workflows/metafab-x.md": workflowFile("Reserved."),
+      ".factory/workflows/e.md": workflowFile("E file."),
+      ".factory/workflows/e/workflow.md": workflowFile("E folder."),
+      ".factory/workflows/f.md": workflowFile("F file."),
+      ".factory/skills/f/SKILL.md": skillSource("f"),
+    });
+    try {
+      const factory = await loadFactory(repo.root);
+
+      expect(factory.problems).toEqual([
+        {
+          level: "error",
+          file: ".factory/workflows/README.md",
+          line: 1,
+          message: 'Workflow name "README" is not a valid workflow name',
+          fix: "Rename it to a workflow name, or move it out of .factory/workflows/",
+        },
+        {
+          level: "error",
+          file: ".factory/workflows/metafab-x.md",
+          line: 1,
+          message: 'Workflow name "metafab-x" uses the reserved "metafab" prefix',
+          fix: 'Rename the workflow so the name does not start with "metafab"',
+        },
+        {
+          level: "error",
+          file: ".factory/workflows/nodesc.md",
+          line: 1,
+          message: 'The workflow file is missing a "description" field',
+          fix: "Add a description field",
+        },
+        {
+          level: "error",
+          file: ".factory/workflows/twoline.md",
+          line: 2,
+          message: '"description" must be a single line',
+          fix: "Write the description on one line",
+        },
+        {
+          level: "error",
+          file: ".factory/workflows/e/workflow.md",
+          line: 1,
+          message: 'Two workflows are named "e"',
+          fix: "Keep one of them",
+        },
+        {
+          level: "error",
+          file: ".factory/workflows/e.md",
+          line: 1,
+          message: 'Two workflows are named "e"',
+          fix: "Keep one of them",
+        },
+        {
+          level: "error",
+          file: ".factory/skills/f/SKILL.md",
+          line: 2,
+          message: 'Duplicate skill name "f"',
+          fix: "Rename one of: .factory/workflows/f.md, .factory/skills/f/SKILL.md",
+        },
+      ]);
+    } finally {
+      await repo.cleanup();
+    }
+  });
+
+  test("a format 2 factory warns once per workflow file and does not load it", async () => {
+    const repo = await makeRepo({
+      ...WORKFLOW_FILES,
+      ".factory/factory.yaml": "format: 2\nname: demo\npipeline:\n  - a\n",
+    });
+    try {
+      const factory = await loadFactory(repo.root);
+
+      expect(factory.workflows.map((workflow) => workflow.name)).toEqual(["c", "d"]);
+      expect(factory.problems).toEqual([
+        {
+          level: "warning",
+          file: ".factory/workflows/a.md",
+          line: 1,
+          message: ".factory/workflows/a.md is a workflow file, which needs format: 3",
+          fix: "Set format: 3 in .factory/factory.yaml, or rename it to .factory/workflows/a/SKILL.md",
+        },
+        {
+          level: "warning",
+          file: ".factory/workflows/b/workflow.md",
+          line: 1,
+          message: ".factory/workflows/b/workflow.md is a workflow file, which needs format: 3",
+          fix: "Set format: 3 in .factory/factory.yaml, or rename it to .factory/workflows/b/SKILL.md",
+        },
+        {
+          level: "warning",
+          file: ".factory/workflows/d/workflow.md",
+          line: 1,
+          message: ".factory/workflows/d/workflow.md is a workflow file, which needs format: 3",
+          fix: "Set format: 3 in .factory/factory.yaml, or rename it to .factory/workflows/d/SKILL.md",
+        },
+        {
+          level: "error",
+          file: ".factory/factory.yaml",
+          line: 4,
+          message: 'Pipeline names unknown workflow "a"',
+          fix: 'Did you mean "c"?',
+        },
+      ]);
     } finally {
       await repo.cleanup();
     }

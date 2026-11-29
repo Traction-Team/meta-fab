@@ -43,9 +43,9 @@ export async function mapFactory(root: string): Promise<MapData> {
     })) ?? [];
 
   const inPipeline = new Set(pipeline.map((entry) => entry.workflow));
-  const standaloneWorkflows = factory.skills
-    .filter((skill) => skill.isWorkflow && !inPipeline.has(skill.name))
-    .map((skill) => skill.name);
+  const standaloneWorkflows = factory.workflows
+    .filter((workflow) => !inPipeline.has(workflow.name))
+    .map((workflow) => workflow.name);
 
   const skills = factory.skills.map((skill: Skill): MapSkill => ({
     name: skill.name,

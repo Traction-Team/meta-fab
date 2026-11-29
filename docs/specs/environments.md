@@ -1,6 +1,6 @@
 # Environments
 
-> Version 2. Format 2 factories only. Plans 2.011 to 2.015 build it.
+> Version 2. Format 2 and later factories. Plans 2.011 to 2.015 build it.
 
 One factory serves a team whose members work in different ways: different agent harnesses (OpenCode, Claude Code, Amp, Codex), different workspace tools (Orca worktrees, Amp orbs, plain `git worktree`), different local services. An **environment** says which of these a developer uses. `build` compiles the factory for it, so each agent reads only the instructions that apply to it.
 
@@ -39,7 +39,7 @@ env:
 
 Rules:
 
-1. `env` needs `format: 2`. With `format: 1` it is an error whose fix is `Set format: 2`.
+1. `env` needs format 2 or later. With `format: 1` it is an error whose fix is `Set format: 2`.
 2. `env` is a mapping from variable name to a variable. Variable names and value names follow the skill name rules ([Factory format](factory-format.md#validation) rule 5). A variable name also starts with a letter, because Git config names must.
 3. A variable has `values` (required) and optionally `description` and `default`. Other keys are errors.
 4. `values` is a non-empty list of value names, or a mapping from value name to a value entry. A value entry is a mapping with an optional `label`, or null. Duplicate values are errors.
@@ -95,7 +95,7 @@ Rules:
 2. A `factory:` comment line with any other name is an error. `start` and `end` are reserved: they mark the generated block in root `AGENTS.md`, and in source they are errors with their own message.
 3. Every `when` closes with `endwhen` and every `switch` with `endswitch`, in the same file. Blocks may nest. A `case` or `default` appears only directly inside a `switch`; text between `switch` and the first `case` must be blank.
 4. Directives are not allowed in frontmatter. A skill's `name` and `description` are the same in every environment. Write descriptions that do not depend on the harness.
-5. In a format 1 factory, directives have no meaning: `build` copies them as text, and `check` warns once per file that they need `format: 2`.
+5. In a format 1 factory, directives have no meaning: `build` copies them as text, and `check` warns once per file that they need `format: 2 or later`.
 
 ### Where directives apply
 
@@ -104,6 +104,7 @@ Rules:
 | Every `.md` file in an installed skill directory, including `SKILL.md` below its frontmatter | All |
 | `.factory/AGENTS.md` | All, rendered for every value (see [Root `AGENTS.md`](#root-agentsmd)) |
 | `.factory/automations/run.md` and the body of every `automation.md` | All, rendered by `metafab automations prompt` for the selection |
+| A workflow file in format 3, and every `.md` file beside a `workflow.md` | All, validated by `check`; agents read the files in place and `build` never renders them |
 | A file that an `import` names | All, rendered in the importing file's context |
 | Templates, scripts, and any file that is not `.md` | None; copied or left unchanged |
 
@@ -174,7 +175,7 @@ skills:
   amp-threads:    { when: env.harness == amp }
 ```
 
-1. `skills` needs `format: 2`. Each key names a skill in the factory; an unknown name is an error.
+1. `skills` needs format 2 or later. Each key names a skill in the factory; an unknown name is an error.
 2. Each entry is a mapping with `when`, a condition. Other keys are errors.
 3. A skill whose condition is false in every scenario is not installed, and `build` removes its owned output. A skill with no entry is always installed.
 4. A skill whose condition is true in some scenarios is installed, and its `SKILL.md` gets the line `**Applies only <label>.**` after the generated comment.
@@ -196,7 +197,7 @@ skills:
 
 ## Validation
 
-`check` adds these rules for a format 2 factory. They cover every branch, whatever the local selection is:
+`check` adds these rules for a factory in format 2 or later. They cover every branch, whatever the local selection is:
 
 1. `env` and `skills` follow the grammar above.
 2. Every directive is known, every block is closed in its own file, and every `case` and `default` sits directly in a `switch`.

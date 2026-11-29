@@ -6,7 +6,7 @@ import { requirementPathProblem } from "../requires/paths.js";
 import { formatListText, isFactoryFormat } from "./format.js";
 import type { FactoryFormat } from "./format.js";
 import { descriptionLine, nameLine } from "./lines.js";
-import type { Factory, PipelineEntry, Requirement, Skill } from "./types.js";
+import type { Factory, PipelineEntry, Requirement, Skill, Workflow } from "./types.js";
 
 export const KNOWN_FACTORY_FIELDS = [
   "format",
@@ -83,6 +83,61 @@ export function rule1RequiredFields(skill: Skill): Problem[] {
   return problems;
 }
 
+/**
+ * Rule 1 for a workflow file: `description` is required, one line, and not
+ * empty. A file with no frontmatter has no description and is reported on
+ * line 1; a field that is present but not a string keeps its line.
+ */
+export function rule1WorkflowDescription(workflow: Workflow): Problem[] {
+  const line = workflow.descriptionLine ?? 1;
+
+  if (workflow.description === undefined) {
+    return [
+      workflow.descriptionLine === undefined
+        ? {
+            level: "error",
+            file: workflow.file,
+            line,
+            message: 'The workflow file is missing a "description" field',
+            fix: "Add a description field",
+          }
+        : {
+            level: "error",
+            file: workflow.file,
+            line,
+            message: '"description" must be a non-empty string',
+            fix: "Write a one-line description",
+          },
+    ];
+  }
+
+  if (workflow.description === "") {
+    return [
+      {
+        level: "error",
+        file: workflow.file,
+        line,
+        message: '"description" must be a non-empty string',
+        fix: "Write a one-line description",
+      },
+    ];
+  }
+
+  if (!isSingleLine(workflow.description)) {
+    return [
+      {
+        level: "error",
+        file: workflow.file,
+        line,
+        message: '"description" must be a single line',
+        fix: "Write the description on one line",
+      },
+    ];
+  }
+
+  return [];
+}
+
 export function rule2NameMatchesDirectory(skill: Skill): Problem[] {
   const name = skill.frontmatter.name;
   if (typeof name !== "string" || name === "" || name === skill.name) return [];
@@ -122,27 +177,67 @@ export function rule3NoNestedSkills(file: string, line: number, nestedDir: strin
   ];
 }
 
-export function rule4UniqueNames(skills: Skill[]): Problem[] {
+interface NamedEntry {
+  name: string;
+  file: string;
+  line: number;
+  kind: "workflow" | "skill";
+}
+
+/**
+ * Rule 4 across skills and workflows. Two workflows with one name are reported
+ * on both paths, such as `workflows/x.md` beside `workflows/x/workflow.md`. A
+ * workflow named like a skill elsewhere is the duplicate-skill error, and a
+ * folder that holds both `workflow.md` and `SKILL.md` is one workflow.
+ */
+export function rule4UniqueNames(skills: Skill[], workflows: Workflow[]): Problem[] {
   const problems: Problem[] = [];
-  const firstByName = new Map<string, Skill>();
+  const byName = new Map<string, NamedEntry[]>();
+
+  const add = (entry: NamedEntry): void => {
+    const entries = byName.get(entry.name);
+    if (entries === undefined) byName.set(entry.name, [entry]);
+    else entries.push(entry);
+  };
+
+  for (const workflow of workflows) {
+    add({ name: workflow.name, file: workflow.file, line: 1, kind: "workflow" });
+  }
 
   for (const skill of skills) {
+    if (skill.isWorkflow) continue;
     const name = skill.frontmatter.name;
     if (typeof name !== "string" || name === "") continue;
+    add({ name, file: skillFile(skill), line: nameLine(skill), kind: "skill" });
+  }
 
-    const first = firstByName.get(name);
-    if (first === undefined) {
-      firstByName.set(name, skill);
-      continue;
+  for (const [name, entries] of byName) {
+    if (entries.length < 2) continue;
+
+    const named = entries.filter((entry) => entry.kind === "workflow");
+    if (named.length > 1) {
+      for (const entry of named) {
+        problems.push({
+          level: "error",
+          file: entry.file,
+          line: entry.line,
+          message: `Two workflows are named "${name}"`,
+          fix: "Keep one of them",
+        });
+      }
     }
 
-    problems.push({
-      level: "error",
-      file: skillFile(skill),
-      line: nameLine(skill),
-      message: `Duplicate skill name "${name}"`,
-      fix: `Rename one of: ${skillFile(first)}, ${skillFile(skill)}`,
-    });
+    for (let index = 1; index < entries.length; index += 1) {
+      const entry = entries[index]!;
+      if (entry.kind !== "skill") continue;
+      problems.push({
+        level: "error",
+        file: entry.file,
+        line: entry.line,
+        message: `Duplicate skill name "${name}"`,
+        fix: `Rename one of: ${entries[0]!.file}, ${entry.file}`,
+      });
+    }
   }
 
   return problems;
@@ -160,6 +255,21 @@ export function rule5NameFormat(skill: Skill): Problem[] {
       line: nameLine(skill),
       message: `Skill name "${name}" is not a valid Agent Skill name`,
       fix: `Use a name like '${slugify(name)}'`,
+    },
+  ];
+}
+
+/** Rule 5 for a workflow file's name, which is its file or folder name. */
+export function rule5WorkflowName(workflow: Workflow): Problem[] {
+  if (isNameFormatted(workflow.name)) return [];
+
+  return [
+    {
+      level: "error",
+      file: workflow.file,
+      line: 1,
+      message: `Workflow name "${workflow.name}" is not a valid workflow name`,
+      fix: "Rename it to a workflow name, or move it out of .factory/workflows/",
     },
   ];
 }
@@ -240,7 +350,7 @@ export function rule7FactoryYaml(
       file,
       line: fields.format.line,
       message: `"format" must be ${formatListText()}`,
-      fix: "Set format: 2 to use env and skills, or format: 1",
+      fix: "Set format: 3 to use workflow files, or format: 2 for env and skills, or format: 1",
     });
   }
 
@@ -257,10 +367,19 @@ export function rule7FactoryYaml(
   return problems;
 }
 
-export function rule8PipelineWorkflows(pipeline: PipelineEntry[], skills: Skill[]): Problem[] {
+/**
+ * Rule 8: each pipeline entry names a workflow in `Factory.workflows`, and no
+ * workflow appears twice. `skills` is only for the hint that a named skill is
+ * not a workflow.
+ */
+export function rule8PipelineWorkflows(
+  pipeline: PipelineEntry[],
+  workflows: Workflow[],
+  skills: Skill[] = [],
+): Problem[] {
   const problems: Problem[] = [];
   const file = ".factory/factory.yaml";
-  const workflowNames = skills.filter((skill) => skill.isWorkflow).map((skill) => skill.name);
+  const workflowNames = workflows.map((workflow) => workflow.name);
   const workflowSet = new Set(workflowNames);
   const otherSkillNames = new Set(
     skills.filter((skill) => !skill.isWorkflow).map((skill) => skill.name),
@@ -398,6 +517,21 @@ export function rule10ReservedPrefix(skill: Skill): Problem[] {
   ];
 }
 
+/** Rule 10 for a workflow file's name, which is its file or folder name. */
+export function rule10WorkflowPrefix(workflow: Workflow): Problem[] {
+  if (!workflow.name.startsWith(RESERVED_PREFIX)) return [];
+
+  return [
+    {
+      level: "error",
+      file: workflow.file,
+      line: 1,
+      message: `Workflow name "${workflow.name}" uses the reserved "metafab" prefix`,
+      fix: 'Rename the workflow so the name does not start with "metafab"',
+    },
+  ];
+}
+
 const RESERVED_SKILL_PATH = /^\.factory\/([^/]+)\/SKILL\.md$/;
 
 export function rule11ReservedContainer(file: string): Problem[] {
@@ -510,10 +644,24 @@ export function validateFactory(factory: Factory): Problem[] {
     }
   }
 
-  problems.push(...rule4UniqueNames(factory.skills));
+  for (const workflow of factory.workflows) {
+    // A workflow skill's SKILL.md is checked by the skill rules above.
+    if (!workflow.file.endsWith("/SKILL.md")) {
+      problems.push(...rule1WorkflowDescription(workflow));
+    }
+    // A workflow skill's name is its directory name, which the skill rules cover.
+    if (workflow.skill === undefined) {
+      problems.push(...rule5WorkflowName(workflow));
+      problems.push(...rule10WorkflowPrefix(workflow));
+    }
+  }
+
+  problems.push(...rule4UniqueNames(factory.skills, factory.workflows));
 
   if (factory.factoryYaml !== undefined) {
-    problems.push(...rule8PipelineWorkflows(factory.factoryYaml.pipeline, factory.skills));
+    problems.push(
+      ...rule8PipelineWorkflows(factory.factoryYaml.pipeline, factory.workflows, factory.skills),
+    );
     for (const requirement of factory.factoryYaml.requires) {
       problems.push(...rule12RequirementPath(".factory/factory.yaml", requirement));
     }

@@ -1,6 +1,6 @@
 # Automations
 
-> Version 2 (draft). Format 2 factories only. Plans 2.019 and 2.020 build it.
+> Version 2 (draft). Format 2 and later factories. Plans 2.019 and 2.020 build it.
 
 An **automation** is factory work that runs on its own: a fresh agent session, started by a schedule or by another automation, with nobody watching. It is one file in `.factory/`, so what runs, when it runs and whose account runs it are reviewed like any other change. A harness that can schedule agent sessions (Orca, Amp) holds a copy of each automation's trigger. `metafab automations sync` keeps that copy in step with the files.
 
@@ -27,7 +27,7 @@ The format is part of the open factory format. Its names (`automations/`, `autom
     sync-automations/automation.md
 ```
 
-1. `automations/` is a reserved top-level directory in format 2. It holds no skills: a `SKILL.md` anywhere below it is an error, and `build` never installs anything from it.
+1. `automations/` is a reserved top-level directory in format 2 and later. It holds no skills: a `SKILL.md` anywhere below it is an error, and `build` never installs anything from it.
 2. Each directory directly in `automations/` is one automation. Its name follows the skill name rules ([Factory format](factory-format.md#validation) rule 5), and it must contain `automation.md`. Other files beside `automation.md` are allowed and ignored.
 3. The only file allowed directly in `automations/` is `run.md`. Any other file there is an error.
 4. Directories whose name starts with `.` are ignored, as everywhere in `.factory/`.
@@ -65,7 +65,7 @@ A trigger is a mapping with exactly one key:
 
 Rules:
 
-1. Automations need `format: 2`. In a format 1 factory, `check` warns once that `.factory/automations/` needs `format: 2`, and the `automations` commands exit 1 with the fix `Set format: 2 in .factory/factory.yaml`.
+1. Automations need format 2 or later. In a format 1 factory, `check` warns once that `.factory/automations/` needs `format: 2`, and the `automations` commands exit 1 with the fix `Set format: 2 in .factory/factory.yaml`.
 2. The frontmatter is YAML with the [grammar](factory-format.md#yaml-and-frontmatter-grammar) of skill frontmatter. Keys other than those above are errors.
 3. An automation has at most one `schedule` trigger, because every target holds one schedule per registered automation. Write several times in one cron (`0 8,17 * * 1-5`).
 4. Two triggers that are equal are an error.
@@ -200,7 +200,7 @@ Running an automation by hand is `metafab automations prompt <name>` given to an
 
 ## Validation
 
-`check` adds these rules for a format 2 factory:
+`check` adds these rules for a factory in format 2 or later:
 
 1. `automations/` follows the [layout](#layout) rules.
 2. Every `automation.md` follows the [frontmatter](#frontmatter) rules, and its body is not empty when rendered for every declared value.

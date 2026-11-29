@@ -7,7 +7,7 @@ import type { Problem } from "../../errors.js";
 import { copyFileWithMode } from "../../util/fs.js";
 import { isDotGitName } from "../../util/git-names.js";
 import { loadFactory } from "../factory/index.js";
-import type { Factory } from "../factory/index.js";
+import type { Factory, Workflow } from "../factory/index.js";
 import { isInsideAbsolute } from "../sources/containment.js";
 import { MAX_FAB_ENTRIES, MAX_FAB_FILE_SIZE, MAX_FAB_TOTAL_SIZE } from "../sources/extract.js";
 import { exclusionMatcher } from "./exclude.js";
@@ -99,6 +99,20 @@ function npmIgnoredProblem(relativePath: string): Problem {
 }
 
 /**
+ * The paths inside `.factory/` that hold a workflow: its file, and the folder
+ * for `workflow.md` and `SKILL.md`, as `publish.exclude` spells them.
+ */
+function workflowPaths(workflow: Workflow): string[] {
+  const prefix = ".factory/";
+  const file = workflow.file.startsWith(prefix) ? workflow.file.slice(prefix.length) : workflow.file;
+  const index = file.lastIndexOf("/");
+  const folder = index === -1 ? file : file.slice(0, index);
+  const name = index === -1 ? file : file.slice(index + 1);
+  if (name !== "SKILL.md" && name !== "workflow.md") return [file];
+  return [file, folder];
+}
+
+/**
  * A workflow that `publish.exclude` removes while the pipeline still names it
  * leaves a fab whose `factory.yaml` points at nothing, so staging stops before
  * it copies a file.
@@ -110,18 +124,17 @@ function excludedWorkflowProblems(
   const problems: Problem[] = [];
 
   for (const entry of factory.factoryYaml?.pipeline ?? []) {
-    const workflow = factory.skills.find(
-      (skill) => skill.isWorkflow && skill.name === entry.workflow,
-    );
+    const workflow = factory.workflows.find((candidate) => candidate.name === entry.workflow);
     if (workflow === undefined) continue;
-    if (!isExcluded(`${workflow.relDir}/SKILL.md`)) continue;
+    const paths = workflowPaths(workflow);
+    if (!paths.some(isExcluded)) continue;
 
     problems.push({
       level: "error",
       file: ".factory/factory.yaml",
       line: entry.line,
       message: `Pipeline names excluded workflow "${entry.workflow}"`,
-      fix: `Remove "${workflow.relDir}" from publish.exclude or the workflow from the pipeline`,
+      fix: `Remove "${paths[paths.length - 1]}" from publish.exclude or the workflow from the pipeline`,
     });
   }
 

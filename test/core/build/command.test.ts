@@ -1,4 +1,4 @@
-import { chmod, lstat, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, readFile, rename, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -451,5 +451,89 @@ describe("build command --env", () => {
       ignore: (relativePath) => relativePath === ".factory" || relativePath.startsWith(".factory/"),
     });
     expect(differences).toEqual([]);
+  });
+});
+
+describe("build with workflow files", () => {
+  const FORMAT_THREE = [
+    "format: 3",
+    "name: demo",
+    "",
+    "env:",
+    "  harness:",
+    "    values: [amp, claude]",
+    "",
+    "pipeline:",
+    "  - a",
+    "  - b",
+    "  - c",
+    "  - d",
+    "",
+  ].join("\n");
+
+  function workflowRepo(): Promise<TempRepo> {
+    return makeRepo({
+      ".factory/factory.yaml": FORMAT_THREE,
+      ".factory/metafab.yaml": "agents: [claude]\nmetafab-skill: false\n",
+      ".factory/workflows/a.md": "---\ndescription: A. Use when a.\n---\n\n# A\n",
+      ".factory/workflows/b/workflow.md": "---\ndescription: B. Use when b.\n---\n\n# B\n",
+      ".factory/workflows/b/notes.md": "# Notes\n\nB's supporting file.\n",
+      ".factory/workflows/c/SKILL.md":
+        "---\nname: c\ndescription: C. Use when c.\n---\n\n# C\n",
+      ".factory/workflows/d/SKILL.md":
+        "---\nname: d\ndescription: D. Use when d.\n---\n\n# D\n",
+      ".factory/workflows/d/workflow.md": [
+        "---",
+        "description: D. Use when d.",
+        "---",
+        "",
+        "# D",
+        "",
+        "<!-- factory:when env.harness == amp -->",
+        "Amp.",
+        "<!-- factory:endwhen -->",
+        "",
+      ].join("\n"),
+    }).then(track);
+  }
+
+  test("installs a workflow's SKILL.md, never a workflow file, and removes the skill a rename replaces", async () => {
+    const repo = await workflowRepo();
+
+    const first = await runCli(["build", "--env", "harness=amp"], { cwd: repo.root, tty: false });
+
+    expect(first.code).toBe(ExitCode.Ok);
+    expect(first.stderr).toBe("");
+    expect(await listFiles(repo.path(".claude", "skills"))).toEqual([
+      "c/SKILL.md",
+      "d/SKILL.md",
+      "d/workflow.md",
+    ]);
+    expect(await readFile(repo.path(".claude", "skills", "d", "workflow.md"), "utf8")).toBe(
+      ["---", "description: D. Use when d.", "---", "", "# D", "", "Amp.", ""].join("\n"),
+    );
+
+    await rename(
+      repo.path(".factory", "workflows", "c", "SKILL.md"),
+      repo.path(".factory", "workflows", "c.md"),
+    );
+
+    const renamed = await runCli(["build", "--env", "harness=amp"], {
+      cwd: repo.root,
+      tty: false,
+    });
+
+    expect(renamed.code).toBe(ExitCode.Ok);
+    expect(renamed.stdout).toContain("- .claude/skills/c\n");
+    expect(await pathExists(repo.path(".claude", "skills", "c"))).toBe(false);
+    expect(await listFiles(repo.path(".claude", "skills"))).toEqual([
+      "d/SKILL.md",
+      "d/workflow.md",
+    ]);
+
+    const again = await runCli(["build", "--env", "harness=amp"], { cwd: repo.root, tty: false });
+
+    expect(again.code).toBe(ExitCode.Ok);
+    expect(again.stdout).toBe("Up to date.\n");
   });
 });

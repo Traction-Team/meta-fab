@@ -62,7 +62,7 @@ describe("requires grammar", () => {
 
   test("fills requires even when factory.yaml is otherwise invalid", () => {
     const result = parse(
-      "format: 3\nrequires:\n  - path: opencode.json\n    description: Agents\n",
+      "format: 4\nrequires:\n  - path: opencode.json\n    description: Agents\n",
     );
 
     expect(result.yaml).toBeUndefined();
@@ -353,6 +353,7 @@ describe("rule 12", () => {
       dir: "/tmp/demo/.factory",
       factoryYaml: result.yaml,
       skills: [],
+      workflows: [],
       problems: [],
     };
 

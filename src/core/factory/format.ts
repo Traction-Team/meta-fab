@@ -2,7 +2,7 @@
  * The factory formats Metafab reads. Adding a format is one entry here, plus
  * its first format in `FORMAT_FEATURES` for each feature it brings.
  */
-export const FACTORY_FORMATS = [1, 2] as const;
+export const FACTORY_FORMATS = [1, 2, 3] as const;
 
 export type FactoryFormat = (typeof FACTORY_FORMATS)[number];
 
@@ -10,7 +10,13 @@ export type FactoryFormat = (typeof FACTORY_FORMATS)[number];
 export const LATEST_FORMAT = FACTORY_FORMATS[FACTORY_FORMATS.length - 1]!;
 
 /** The first format that has each feature. */
-export const FORMAT_FEATURES = { env: 2, skills: 2, directives: 2, automations: 2 } as const;
+export const FORMAT_FEATURES = {
+  env: 2,
+  skills: 2,
+  directives: 2,
+  automations: 2,
+  workflowFiles: 3,
+} as const;
 
 export type FormatFeature = keyof typeof FORMAT_FEATURES;
 
