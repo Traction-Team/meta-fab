@@ -84,12 +84,14 @@ function skillSource(name: string, description = "A skill."): string {
   return `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n`;
 }
 
-/** A format 3 factory with both workflow-file forms and a pipe in a description. */
+/** A format 3 factory with both workflow-file forms, a paired skill, and a pipe in a description. */
 const WORKFLOW_FILES: RepoFiles = {
   ".factory/factory.yaml": "format: 3\nname: demo\n",
   ".factory/workflows/a.md": workflowFile("Workflow a."),
   ".factory/workflows/b/workflow.md": workflowFile('"Workflow b: left | right."'),
   ".factory/workflows/c/SKILL.md": skillSource("c"),
+  ".factory/workflows/d/workflow.md": workflowFile("Workflow d, also a skill."),
+  ".factory/workflows/d/SKILL.md": skillSource("d"),
 };
 
 /** The block a repository of `files` builds. */
@@ -175,6 +177,7 @@ describe("Workflows section", () => {
         "| `a` | `.factory/workflows/a.md` | Workflow a. |",
         "| `b` | `.factory/workflows/b/workflow.md` | Workflow b: left \\| right. |",
         "| `c` | `.factory/workflows/c/SKILL.md` | A skill. |",
+        "| `d` | `.factory/workflows/d/workflow.md` | Workflow d, also a skill. |",
       ].join("\n"),
     );
   });
