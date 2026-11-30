@@ -46,6 +46,7 @@ import type { Summary } from "../summary.js";
 import { copyFactoryTree, FAB_ROOT_EXCLUDES } from "./copy.js";
 import { findImportConflicts, localFilesForImport } from "./conflicts.js";
 import { emptyTree, snapshotDirectories, snapshotFactory, snapshotTree } from "./file-tree.js";
+import type { FileTree } from "./file-tree.js";
 import { alignFactorySpelling } from "../update/spelling.js";
 
 export interface ImportOptions {
@@ -141,6 +142,31 @@ function importTitle(upstream: UpstreamEntry): string {
   }
 }
 
+/**
+ * Local factory files the fab does not have, which the import kept.
+ *
+ * The paths come from the `after` snapshot, so a local-only file that a case
+ * realignment moved is listed under its new spelling, and a file the copy
+ * replaced is not listed at all. `metafab.yaml` is configuration, and the skills
+ * adoption moved in are listed as added, so both are left out.
+ */
+function keptLocalFiles(fabTree: FileTree, after: FileTree, moves: AdoptionMove[]): string[] {
+  const fabFiles = new Set(
+    Object.keys(fabTree).filter(
+      (relativePath) => relativePath.includes("/") || !FAB_ROOT_EXCLUDES.has(relativePath),
+    ),
+  );
+  const adopted = moves.map((move) => path.posix.relative(".factory", move.to));
+  return Object.keys(after).filter(
+    (relativePath) =>
+      relativePath !== CONFIG_FILENAME &&
+      !fabFiles.has(relativePath) &&
+      !adopted.some(
+        (directory) => relativePath === directory || relativePath.startsWith(`${directory}/`),
+      ),
+  );
+}
+
 function declinedReport(
   root: string,
   upstream: UpstreamEntry,
@@ -211,11 +237,17 @@ export async function runImport(options: ImportOptions): Promise<ImportReport> {
     });
     const targets = selectedTargets(selection);
 
+    // The fetch validated the fab, so loading it only reads its names and
+    // requirements. Its workflow names join the adoption preflight: a workflow
+    // is not a file the copy replaces, so an adopted skill of that name would
+    // clash only after the moves and the copy.
+    const fetchedFactory = await loadFactory(path.dirname(fetched.factoryDir));
     const factory = hasFactory ? await loadFactory(root) : undefined;
     const plan: AdoptionPlan = await planAdoption(
       root,
       destinations(targets).map((destination) => destination.directory),
       factory,
+      fetchedFactory.workflows.map((workflow) => workflow.name),
     );
     assertAdoptionAllowed(plan);
 
@@ -231,7 +263,6 @@ export async function runImport(options: ImportOptions): Promise<ImportReport> {
     // The fetch validated the fab, so rules 12 and 13 hold for these entries.
     // Inspection only reads: nothing outside `.factory/` changes before the
     // consent below is complete.
-    const fetchedFactory = await loadFactory(path.dirname(fetched.factoryDir));
     const inspected: RequirementResult[] = [];
     for (const requirement of fetchedFactory.factoryYaml?.requires ?? []) {
       inspected.push(await inspectRequirement(root, requirement));
@@ -309,6 +340,7 @@ export async function runImport(options: ImportOptions): Promise<ImportReport> {
     const copied = await copyFactoryTree(fetched.factoryDir, factoryDir);
     await setUpstream(factoryDir, fetched.upstream);
     const after = await snapshotFactory(root);
+    const kept = keptLocalFiles(fabTree, after, plan.moves);
 
     // The factory is copied and recorded, so a file that cannot be created is a
     // warning and the import continues. Creation happens after the copy (the
@@ -365,6 +397,7 @@ export async function runImport(options: ImportOptions): Promise<ImportReport> {
       review: summarise(before, after, {
         title: importTitle(fetched.upstream),
         requirements,
+        kept,
       }),
       declined: false,
     };

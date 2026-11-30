@@ -8,7 +8,7 @@ The workflows and scripts read this file. Fill in every `<set me>` value; leave 
 | `verify` | `<set me>` | Command that proves a branch green, such as `npm test`. |
 | `setup` |  | Command a new worktree runs before its first check. |
 | `metafab` | `npx --yes @seasb/metafab` | How to run Metafab in this repository. |
-| `agent` | `opencode` | Agent a worker is started with in a worktree. |
+| `agent` | `opencode` | Agent a worker is started with in an Orca worktree. |
 | `orca-repo` |  | `--repo` for `orca worktree create`; empty means `git worktree add`. |
 | `sub-agent-coding` | `agent-coding` | Sub-agent that builds tasks and fixes. |
 | `sub-agent-review` | `agent-review` | Sub-agent that reviews plans and branches. |
@@ -24,7 +24,8 @@ The workflows and scripts read this file. Fill in every `<set me>` value; leave 
 | `changelog` | `docs/changelog` | Where changelog entries live. |
 | `features` |  | Feature docs directory; empty turns feature docs and plan codes off. |
 | `stacking` | `off` | `on`: a plan whose need is still building stacks on its branch; `off`: it waits for the need to merge. |
-| `review-bots` |  | Comment that asks a bot to review, such as a bot handle plus `review`. |
+| `review-bots` |  | Comment that asks a remote review bot to review again, such as a bot handle plus `review`; empty means no bot is expected. |
+| `handover` | `ready` | `ready`: a finished build marks its pull request ready and waits for CI and the remote reviewers; `draft`: it stays a draft until the developer says done. |
 | `docs-changes` | `pull-request` | `direct` pushes docs to the trunk; `pull-request` opens a docs pull request. |
 | `approvers` |  | Who approves, quoted by the workflows. |
 | `check-changed` |  | Command that checks only what changed; empty means `verify`. |

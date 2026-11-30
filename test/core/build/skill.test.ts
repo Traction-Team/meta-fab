@@ -8,6 +8,7 @@ import {
   generatedComment,
   isOwned,
 } from "../../../src/core/build/skill.js";
+import { directiveLines } from "../../../src/core/env/directives.js";
 import type { Problem } from "../../../src/errors.js";
 import { makeRepo, writeRepoFiles } from "../../helpers/makeRepo.js";
 
@@ -113,7 +114,7 @@ describe("compileSkill", () => {
       const withoutRenderer = await compileSkill(demo, { factoryDir: repo.path(".factory") });
       const withRenderer = await compileSkill(demo, {
         factoryDir: repo.path(".factory"),
-        render: (file) => file.text,
+        render: async (file) => file.text,
       });
 
       for (const result of [withoutRenderer, withRenderer]) {
@@ -407,5 +408,158 @@ describe("dedupeReadErrors", () => {
       warning,
       directoryProblem,
     ]);
+  });
+});
+
+describe("built-in metafab-automations skill", () => {
+  const builtin = {
+    dir: fileURLToPath(
+      new URL("../../../resources/metafab-automations-skill", import.meta.url),
+    ),
+    name: "metafab-automations",
+    sourcePath: "resources/metafab-automations-skill",
+  };
+
+  test("holds the Orca sync and the Amp procedure an agent applies", async () => {
+    const result = await compileSkill(builtin, {
+      factoryDir: builtin.dir,
+      comment: builtinComment("1.0.0"),
+    });
+    const skill = result.files.find((file) => file.path === "SKILL.md")!.content.toString("utf8");
+
+    expect(result.problems).toEqual([]);
+
+    // Orca is one command pair, through the dry run first.
+    expect(skill).toContain("metafab automations sync orca --dry-run");
+    expect(skill).toContain("then run it without `--dry-run`");
+    expect(skill).toContain("`--agent`");
+
+    // The seven steps of the Amp procedure, and the set they apply.
+    for (const step of [
+      "1. **Read the desired set.**",
+      "2. **Read what is installed.**",
+      "3. **Put the holding threads under one parent.**",
+      "4. **Create the missing ones.**",
+      "5. **Update the ones that differ.**",
+      "6. **Clear the ones that are gone.**",
+      "7. **Report the diff, and nothing else.**",
+    ]) {
+      expect(skill).toContain(step);
+    }
+    expect(skill).toContain("metafab automations plan amp --branch <trunk> --json");
+    expect(skill).toContain("read `.entries`");
+
+    // The five checks that make a schedule this procedure's to change.
+    for (const check of [
+      "its title starts with `automation: `",
+      "it is a recurring schedule, not an event trigger",
+      "its holding thread is in `<project>`",
+      "its saved prompt, read with `get_schedule` and its `schedule_id`",
+      "its holding thread's title is exactly the schedule's title",
+    ]) {
+      expect(skill).toContain(check);
+    }
+
+    // A schedule is addressed by its ID alone, because a thread can hold several;
+    // a thread alone only lists its schedules.
+    expect(skill).toContain("carries the schedule's ID in its `id` field");
+    expect(skill).toContain(
+      "Pass `schedule_id` alone to `get_schedule`, `update_schedule` and `clear_schedule`",
+    );
+    expect(skill).toContain(
+      "Pass `thread` alone to `get_schedule` only to list a thread's schedules",
+    );
+    expect(skill).toContain("update it with `update_schedule` and its `schedule_id` alone");
+    expect(skill).toContain("clear it with `clear_schedule` and its `schedule_id` alone");
+    expect(skill).toContain('never rely on a thread\'s "only schedule"');
+    expect(skill).not.toContain("together with its holding `thread`");
+
+    // Amp's project filter finds the threads a sync just made; a repository search
+    // does not, and no tool reports a thread's project.
+    expect(skill).toContain("`amp projects status --json`");
+    expect(skill).toContain('"Factory automations" author:me archived:false project:<project>');
+    expect(skill).toContain('`"automation: <name>" author:me archived:false project:<project>`');
+    expect(skill).toContain('`"automation: " author:me archived:false project:<project>`');
+    expect(skill).toContain("parent:<id> project:<project>");
+    expect(skill).toContain("parent:<parent id> project:<project>");
+    expect(skill).toContain("parent:<thread> project:<project>");
+    expect(skill).toContain("`id:<thread> project:<project>`");
+    expect(skill).not.toContain("repo:<repo>");
+
+    // The searches are full text and return pages of unrelated threads, so every
+    // one is paged and only exact title matches are kept.
+    expect(skill).toContain("page each one with `cursor` until the results are exhausted");
+    expect(skill).toContain("keep only exact title matches");
+
+    // A holding thread proves which factory owns it after its schedule is gone.
+    // The marker is compared with a verbatim quote in a fence, because the status
+    // preview is truncated and the reader otherwise paraphrases around a quote.
+    expect(skill).toContain(
+      "This thread holds the `automation: <name>` schedule of the `<factory>` factory for metafab automations sync. Do nothing and end.",
+    );
+    expect(skill).toContain("asking for the first message verbatim in a fenced block");
+    expect(skill).toContain("compare that block's contents exactly with the marker");
+    expect(skill).toContain("cuts its preview at about 349 bytes");
+    expect(skill).toContain("Run the factory automation `<name>` from the `<factory>` factory.");
+    expect(skill).toContain(
+      "This thread holds the factory automation holding threads for metafab automations sync. Do nothing and end.",
+    );
+
+    // Step 4 finds an empty holding thread anywhere in the project, not only under the parent.
+    expect(skill).toContain("wherever it sits");
+
+    // A thread with no schedule answers null, or the text "null" seen through code_exec.
+    expect(skill).toContain("or the text `null`, which means the thread holds no schedule");
+
+    // Step 6's three retire cases, the archive order, and the source thread a
+    // thread was started from.
+    expect(skill).toContain("When `get_schedule` with the thread alone is not null");
+    expect(skill).toContain("(nor the text `null`)");
+    expect(skill).toContain("has a run in progress");
+    expect(skill).toContain("archive each unarchived child");
+    expect(skill).toContain(
+      "does not refuse to archive another thread that still has unarchived children",
+    );
+    expect(skill).toContain("returns the children it left unarchived");
+    expect(skill).not.toContain("applies to the current thread alone");
+    expect(skill).toContain("does not follow a later `update_thread` move");
+    expect(skill).not.toContain("stop_running_turn");
+    expect(skill).not.toContain("keep_child_threads");
+
+    // The report lines a person reads; `moved` is only step 3.4's moves.
+    expect(skill).toContain("`left alone: <title>`");
+    expect(skill).toContain("`kept:");
+    expect(skill).toContain("`no changes`");
+    expect(skill).toContain("`moved` names only the holding threads step 3.4 moved");
+
+    // The rules, and what an unattended run is allowed to do.
+    expect(skill).toContain("### Rules");
+    expect(skill).toContain("**Only managed schedules are this procedure's to change.**");
+    expect(skill).toContain("**A second run in a row changes nothing.**");
+    expect(skill).toContain("### Unattended runs");
+    expect(skill).toContain("that body is the owner's standing, explicit request");
+  });
+});
+
+describe("built-in metafab skill", () => {
+  const builtin = {
+    dir: fileURLToPath(new URL("../../../resources/metafab-skill", import.meta.url)),
+    name: "metafab",
+    sourcePath: "resources/metafab-skill",
+  };
+
+  test("teaches environments with every directive example inside a fence", async () => {
+    const result = await compileSkill(builtin, {
+      factoryDir: builtin.dir,
+      comment: builtinComment("1.0.0"),
+    });
+    const skill = result.files.find((file) => file.path === "SKILL.md")!.content.toString("utf8");
+
+    expect(result.problems).toEqual([]);
+    expect(skill).toContain("## Write one factory for several environments");
+    expect(skill).toContain("<!-- factory:switch env.workspace -->");
+    // The examples are documentation, so no line outside a fence is a directive
+    // and the skill reads the same in a format 1 and a format 2 factory.
+    expect(directiveLines(skill)).toEqual([]);
   });
 });

@@ -1,6 +1,6 @@
 # Environments
 
-> Version 2. Format 2 factories only. Plans 2.011 to 2.015 build it.
+> Version 2. Format 2 and later factories. Plans 2.011 to 2.015 build it.
 
 One factory serves a team whose members work in different ways: different agent harnesses (OpenCode, Claude Code, Amp, Codex), different workspace tools (Orca worktrees, Amp orbs, plain `git worktree`), different local services. An **environment** says which of these a developer uses. `build` compiles the factory for it, so each agent reads only the instructions that apply to it.
 
@@ -39,7 +39,7 @@ env:
 
 Rules:
 
-1. `env` needs `format: 2`. With `format: 1` it is an error whose fix is `Set format: 2`.
+1. `env` needs format 2 or later. With `format: 1` it is an error whose fix is `Set format: 2`.
 2. `env` is a mapping from variable name to a variable. Variable names and value names follow the skill name rules ([Factory format](factory-format.md#validation) rule 5). A variable name also starts with a letter, because Git config names must.
 3. A variable has `values` (required) and optionally `description` and `default`. Other keys are errors.
 4. `values` is a non-empty list of value names, or a mapping from value name to a value entry. A value entry is a mapping with an optional `label`, or null. Duplicate values are errors.
@@ -95,7 +95,7 @@ Rules:
 2. A `factory:` comment line with any other name is an error. `start` and `end` are reserved: they mark the generated block in root `AGENTS.md`, and in source they are errors with their own message.
 3. Every `when` closes with `endwhen` and every `switch` with `endswitch`, in the same file. Blocks may nest. A `case` or `default` appears only directly inside a `switch`; text between `switch` and the first `case` must be blank.
 4. Directives are not allowed in frontmatter. A skill's `name` and `description` are the same in every environment. Write descriptions that do not depend on the harness.
-5. In a format 1 factory, directives have no meaning: `build` copies them as text, and `check` warns once per file that they need `format: 2`.
+5. In a format 1 factory, directives have no meaning: `build` copies them as text, and `check` warns once per file that they need `format: 2 or later`.
 
 ### Where directives apply
 
@@ -103,6 +103,8 @@ Rules:
 | --- | --- |
 | Every `.md` file in an installed skill directory, including `SKILL.md` below its frontmatter | All |
 | `.factory/AGENTS.md` | All, rendered for every value (see [Root `AGENTS.md`](#root-agentsmd)) |
+| `.factory/automations/run.md` and the body of every `automation.md` | All, rendered by `metafab automations prompt` for the selection |
+| A workflow file in format 3, and every `.md` file beside a `workflow.md` | All, validated by `check`; agents read the files in place and `build` never renders them |
 | A file that an `import` names | All, rendered in the importing file's context |
 | Templates, scripts, and any file that is not `.md` | None; copied or left unchanged |
 
@@ -163,6 +165,18 @@ A developer who selects one harness therefore gets that harness's text and nothi
 
 The generated block in root `AGENTS.md` is committed, so it must be the same for every developer. `build` renders `.factory/AGENTS.md` for **every** declared value of every variable, whatever the local selection is. Every block that does not apply to all values appears with its label.
 
+## Reading a workflow file in place
+
+A format 3 workflow file, `workflows/<name>.md` or `workflows/<name>/workflow.md`, and the Markdown files beside a `workflow.md`, are read where they are: `build` never renders them ([Where directives apply](#where-directives-apply)). Each is written once for every environment, so an agent applies the same rules `build` applies when it renders a file:
+
+1. **Import.** An `import` line stands for the body of the file it names, with `<path>` relative to the file the line is in. Imports may nest, and these rules apply inside every imported file.
+2. **`when`.** The block's text is kept only when its condition holds.
+3. **`switch`.** The `case` that lists the agent's value for the variable is kept, or `default` when no `case` lists it. Every other branch is dropped.
+
+The agent applies them for one value of each variable: the one that applies to its own run. A condition therefore holds when it is true of that value. The agent works the value out from the labels the generated block lists in root `AGENTS.md` ([Workflows section](building.md#workflows-section)); each label says where an agent is when that value applies, such as `In Amp (AMP_THREAD_ID is set)`. If the labels do not settle it, it runs `metafab env`; if that still leaves more than one value, it asks the person which applies before it follows the workflow.
+
+Unlike `build`, an agent keeps only the branch that applies to it. `build` keeps every branch that can be true for the selection and labels each one, because its output is read by a developer who may select several values. An agent acts on one run, so it follows the one branch and does not need the label.
+
 ## Conditional skills
 
 A whole skill can depend on the environment. The condition sits in `factory.yaml`, so skill frontmatter stays a plain Agent Skill:
@@ -173,7 +187,7 @@ skills:
   amp-threads:    { when: env.harness == amp }
 ```
 
-1. `skills` needs `format: 2`. Each key names a skill in the factory; an unknown name is an error.
+1. `skills` needs format 2 or later. Each key names a skill in the factory; an unknown name is an error.
 2. Each entry is a mapping with `when`, a condition. Other keys are errors.
 3. A skill whose condition is false in every scenario is not installed, and `build` removes its owned output. A skill with no entry is always installed.
 4. A skill whose condition is true in some scenarios is installed, and its `SKILL.md` gets the line `**Applies only <label>.**` after the generated comment.
@@ -191,11 +205,11 @@ skills:
 
 `env set` checks every value against `factory.yaml` and refuses an undeclared one (exit 1). `env set` and `env unset` need a Git repository for repository scope; outside one they exit 1 and suggest `--global` or `FACTORY_ENV_<VARIABLE>`.
 
-`build --out <dir>` writes `<dir>/.agents/skills/`, `<dir>/.claude/skills/` (for the selected `agents`) and `<dir>/AGENTS.md` (the rendered block alone), and changes nothing else: no root files, no `.gitignore`, no Git hooks. `<dir>` must not exist or must be empty, and must not be inside `.factory/`, `.claude/skills/` or `.agents/skills/`, where the next `build` would find it. A developer or agent uses it to see what a teammate on another harness receives.
+`build --out <dir>` writes `<dir>/.agents/skills/`, `<dir>/.claude/skills/` (for the selected `agents`) and `<dir>/AGENTS.md` (the rendered block alone), and changes nothing else: no root files, no `.gitignore`, no Git hooks. With `agents: []` it writes nothing and says so. `<dir>` must not exist or must be empty, and must not be inside `.factory/`, `.claude/skills/` or `.agents/skills/`, where the next `build` would find it. A developer or agent uses it to see what a teammate on another harness receives.
 
 ## Validation
 
-`check` adds these rules for a format 2 factory. They cover every branch, whatever the local selection is:
+`check` adds these rules for a factory in format 2 or later. They cover every branch, whatever the local selection is:
 
 1. `env` and `skills` follow the grammar above.
 2. Every directive is known, every block is closed in its own file, and every `case` and `default` sits directly in a `switch`.

@@ -288,6 +288,51 @@ describe("summarise", () => {
     expectRow(lines(summary), "A workflows/finish-slice", "Finish slice");
   });
 
+  test("shows a new workflow file as one line with its heading", () => {
+    const before = makeTree({});
+    const after = makeTree({
+      "workflows/a.md": textFile("---\ndescription: A.\n---\n\n# Workflow A\n"),
+    });
+
+    const summary = summarise(before, after, CONTEXT);
+
+    expect(summary.groups.find((group) => group.key === "workflows")?.entries).toEqual([
+      { status: "A", path: "workflows/a.md", title: "Workflow A" },
+    ]);
+    expectRow(lines(summary), "A workflows/a.md", "Workflow A");
+  });
+
+  test("shows a new workflow folder that holds only workflow.md", () => {
+    const before = makeTree({});
+    const after = makeTree({
+      "workflows/b/workflow.md": textFile("---\ndescription: B.\n---\n\n# Workflow B\n"),
+      "workflows/b/notes.md": textFile("# Notes\n"),
+    });
+
+    const summary = summarise(before, after, CONTEXT);
+
+    expect(summary.groups.find((group) => group.key === "workflows")?.entries).toEqual([
+      { status: "A", path: "workflows/b", title: "Workflow B" },
+    ]);
+  });
+
+  test("lists a modified workflow file as a change, not a new workflow", () => {
+    const before = makeTree({
+      "workflows/a.md": textFile("---\ndescription: A.\n---\n\n# A\n"),
+    });
+    const after = makeTree({
+      "workflows/a.md": textFile("---\ndescription: A.\n---\n\n# A\n\nMore.\n"),
+    });
+
+    const entries = summarise(before, after, CONTEXT).groups.find(
+      (group) => group.key === "workflows",
+    )?.entries;
+
+    expect(entries).toHaveLength(1);
+    expect(entries?.[0]).toMatchObject({ status: "M", path: "workflows/a.md" });
+    expect(entries?.[0]?.title).toBeUndefined();
+  });
+
   test("renders a new workflow without a title", () => {
     const before = makeTree({});
     const after = makeTree({ "workflows/finish-slice/SKILL.md": textFile("No frontmatter.\n") });
@@ -481,5 +526,34 @@ describe("summarise", () => {
     expectRow(rendered, "LICENSE", "not created: declined");
     expectRow(rendered, "ops.yaml", "blocked: ops.yaml is a directory");
     expectRow(rendered, "run.sh", "not created: EACCES");
+  });
+
+  test("lists kept local files between Other and preserved, as bare sorted paths", () => {
+    const after = makeTree({ "templates/report.md": textFile("# Report\n") });
+
+    const summary = summarise(makeTree({}), after, {
+      ...CONTEXT,
+      kept: ["skills/local-only.md", "README.md"],
+      preserved: ["workflows/build-slice/SKILL.md"],
+    });
+
+    expect(summary.groups.map((group) => group.key)).toEqual(["other", "kept", "preserved"]);
+    const kept = summary.groups.find((group) => group.key === "kept");
+    expect(kept?.heading).toBe("Local files kept, not in the fab");
+    // A kept entry is a bare path, sorted, like a preserved one.
+    expect(kept?.entries).toEqual([{ path: "README.md" }, { path: "skills/local-only.md" }]);
+    const rendered = lines(summary);
+    const heading = rendered.indexOf("Local files kept, not in the fab");
+    expect(rendered.slice(heading + 1, heading + 3)).toEqual([
+      "  README.md",
+      "  skills/local-only.md",
+    ]);
+  });
+
+  test("shows no kept heading without kept files", () => {
+    const summary = summarise(makeTree({}), makeTree({ "AGENTS.md": textFile("# Agents\n") }), CONTEXT);
+
+    expect(summary.groups.map((group) => group.key)).toEqual(["session"]);
+    expect(renderSummary(summary)).not.toContain("Local files kept");
   });
 });

@@ -4,7 +4,7 @@
  *
  *   node .factory/scripts/check.mjs
  *
- * - `docs/factory.md` is present and every value is readable: a known key, set once, and no `<set me>` left. Its `plan-names`, `stacking` and `docs-changes` values are known.
+ * - `docs/factory.md` is present and every value is readable: a known key, set once, and no `<set me>` left. Its `plan-names`, `stacking`, `docs-changes`, `release` and `handover` values are known.
  * - Every plan with frontmatter is one pull request: a Conventional Commit `title`, a known `status` and `kind`, a file name in the configured scheme, `needs` that exist, `owns` and `proves` from `building` on, and `pr` when merged. With `features` set, a plan code belongs to a feature that has a doc and matches the file name and title.
  * - The roadmap has an `updated` date, links only to files that exist, and holds no more open lines than `roadmap-max-lines` allows.
  * - Every feature doc has a title, a known status, a unique code and a file name that carries it.
@@ -22,6 +22,7 @@ import {
   DOCS_CHANGES,
   FEATURE_CODE,
   FEATURE_STATUSES,
+  HANDOVER,
   INTAKE_KINDS,
   INTAKE_STATUSES,
   NUMBERED_PLAN,
@@ -60,6 +61,7 @@ for (const [key, allowed] of [
   ['stacking', STACKING],
   ['docs-changes', DOCS_CHANGES],
   ['release', RELEASE],
+  ['handover', HANDOVER],
 ]) {
   if (!allowed.includes(settings[key])) err(SETTINGS_FILE, `setting "${key}" is "${settings[key]}", not one of ${allowed.join(' | ')}`);
 }

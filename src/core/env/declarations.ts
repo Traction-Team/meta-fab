@@ -4,6 +4,8 @@ import type { Problem } from "../../errors.js";
 import { didYouMean } from "../../util/suggest.js";
 import { isSingleLine } from "../../util/text.js";
 import type { YamlDocument } from "../../util/yaml.js";
+import { FORMAT_FEATURES, supportsFeature } from "../factory/format.js";
+import type { FactoryFormat } from "../factory/format.js";
 import { isNameFormatted, slugify } from "../factory/validate.js";
 import type { EnvValue, EnvVariable } from "./types.js";
 
@@ -419,18 +421,18 @@ export function parseEnvField(
   field: EnvField,
   parsed: YamlDocument,
   file: string,
-  format: 1 | 2 | undefined,
+  format: FactoryFormat | undefined,
   problems: Problem[],
 ): EnvVariable[] {
   const node = resolveNode(field.node, parsed);
 
-  if (format === 1) {
+  if (format !== undefined && !supportsFeature(format, "env")) {
     problems.push({
       level: "error",
       file,
       line: field.line,
-      message: '"env" needs format: 2',
-      fix: "Set format: 2",
+      message: `"env" needs format: ${FORMAT_FEATURES.env}`,
+      fix: `Set format: ${FORMAT_FEATURES.env}`,
     });
   }
 

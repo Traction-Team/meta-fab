@@ -61,6 +61,28 @@ describe("parseConfig defaults", () => {
     expect(parseConfig("metafab-skill: false\n").metafabSkill).toBe(false);
   });
 
+  test("agents-md.workflows defaults to true", () => {
+    expect(parseConfig("").agentsMd).toEqual({ workflows: true });
+    expect(parseConfig("agents-md:\n  workflows: false\n").agentsMd).toEqual({ workflows: false });
+  });
+
+  test.each(["agents-md:\n", "agents-md: {}\n"])("an empty agents-md means the defaults: %j", (text) => {
+    const config = parseConfig(text);
+
+    expect(config.agentsMd).toEqual({ workflows: true });
+    expect(config.problems).toEqual([]);
+  });
+
+  test.each(["agents-md: true\n", "agents-md:\n  workflows: 'no'\n"])(
+    "an invalid agents-md falls back to the defaults: %j",
+    (text) => {
+      const config = parseConfig(text);
+
+      expect(config.agentsMd).toEqual({ workflows: true });
+      expect(config.problems.length).toBeGreaterThan(0);
+    },
+  );
+
   test("a non-mapping document is an empty config with a problem", () => {
     const config = parseConfig("just a string\n");
 

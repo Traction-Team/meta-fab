@@ -2,7 +2,7 @@
 
 A factory is an open, repository-local description of how people and agents do work. It lives in `.factory/`.
 
-Metafab format versions: **1** and **2**. Format 2 adds [environments](environments.md). Metafab 2 reads both. Metafab 1 reports `format: 2` as a rule 7 error, so its `check` and `build` exit 1 on a format 2 factory and its `import` refuses a format 2 fab with exit 4.
+Metafab format versions: **1**, **2** and **3**. Format 2 adds [environments](environments.md). Format 3 adds [workflow files](#workflows), and has every format 2 feature. Metafab 2.1 reads all three and Metafab 2.0 reads 1 and 2. An older Metafab reports a newer `format` as a rule 7 error, so its `check` and `build` exit 1 on that factory and its `import` refuses that fab with exit 4.
 
 ## Core rule
 
@@ -10,6 +10,13 @@ Every directory below `.factory/` that contains `SKILL.md` is an Agent Skill, ex
 
 ```text
 .factory/**/<name>/SKILL.md
+```
+
+In format 3, a workflow is also one of the two [workflow files](#workflows), which are read in place and are not skills:
+
+```text
+.factory/workflows/<name>.md
+.factory/workflows/<name>/workflow.md
 ```
 
 Metafab ignores directories whose name starts with `.`, such as `.git`. A `SKILL.md` below such a directory is not part of the factory.
@@ -32,9 +39,13 @@ A factory adds a pipeline to plain Agent Skills. `factory.yaml` lists the workfl
   factory.yaml               factory name, pipeline and required repository files
   AGENTS.md                  standing project instructions
   workflows/<name>/SKILL.md  steps that move work
+  workflows/<name>.md        format 3: a step agents read in place, never installed
+  workflows/<name>/workflow.md  format 3: the same, with supporting files beside it
   skills/<name>/SKILL.md     reusable project knowledge
   templates/*                reusable document templates
   scripts/*                  scripts called by workflows
+  partials/*                 Markdown that skills and AGENTS.md import (a convention, not a reserved name; see Environments)
+  automations/<name>/automation.md  format 2 and later: work that runs on its own (see automations.md)
   metafab.yaml               Metafab configuration and upstream (see configuration.md)
 ```
 
@@ -46,11 +57,18 @@ Teams can add other top-level directories. A skill in `.factory/review/security/
 
 ## Workflows
 
-A workflow is a skill that performs one step of the work, such as filing a bug, planning a feature, building a slice, or reviewing a PR. Every skill below `.factory/workflows/` is a workflow.
+A workflow is one step of the work, such as filing a bug, planning a feature, building a slice, or reviewing a PR. Every skill below `.factory/workflows/` is a workflow. In format 3, two workflow files are workflows too:
+
+```text
+.factory/workflows/<name>/SKILL.md     a skill, in every format: installed, and named by its frontmatter
+.factory/workflows/<name>/workflow.md  format 3: a workflow file, read in place
+.factory/workflows/<name>.md           format 3: a workflow file, read in place
+```
+
+A workflow file has no `name` field: its name is the file name, or the folder name for `workflow.md`. Its frontmatter follows the skill frontmatter grammar, and `description` is required and is one line. Other fields are kept and ignored, so a `SKILL.md` renamed to a workflow file keeps working.
 
 ```markdown
 ---
-name: review-slice
 description: Review a slice PR against its plan. Use when a slice PR is ready for review.
 ---
 
@@ -62,20 +80,22 @@ description: Review a slice PR against its plan. Use when a slice PR is ready fo
 4. Stop and ask the code owner to approve the PR.
 ```
 
-A workflow is a standard Agent Skill. It has no factory-specific frontmatter.
+`workflow.md` leaves room for supporting files beside it, such as a partial or a checklist. Only `<name>.md` directly in `workflows/` and `workflow.md` directly in a folder there are workflow files; every other Markdown file is a supporting file. A folder that holds both `workflow.md` and `SKILL.md` is one workflow: `workflow.md` is the file agents read, and `SKILL.md` installs as a skill of the same name, with `workflow.md` copied and rendered as a supporting file.
+
+Only `SKILL.md` installs. A workflow file is never copied or rendered by `build`: agents read it in `.factory/` and follow its directives there, so it can use the [directives and imports](environments.md#where-directives-apply) of Environments without a build. A team that wants its workflows in each harness's skill list uses `SKILL.md`.
 
 The order of workflows belongs in the [pipeline](#pipeline), not in workflow files. A workflow file describes one step and does not name the steps before or after it.
 
-Workflows install exactly like other skills. Their descriptions are written for agent tools that use descriptions for skill discovery, so a request such as "here is a bug Kat hit" can identify the intended workflow. A person can also invoke a workflow by name, such as `/file-work`, in tools that support it. Metafab does not verify either behaviour. Only workflows can appear in the [pipeline](#pipeline).
+A workflow that is a skill installs exactly like other skills. Its description is written for agent tools that use descriptions for skill discovery, so a request such as "here is a bug Kat hit" can identify the intended workflow. A person can also invoke it by name, such as `/file-work`, in tools that support it. Metafab does not verify either behaviour. Only workflows can appear in the [pipeline](#pipeline).
 
 ### Workflow guidance
 
-1. The `description` must say when to use the workflow. It is the discovery metadata available to agent tools; no other file lists the workflow for discovery.
+1. The `description` must say when to use the workflow. It is how the workflow is described in a workflow table in `.factory/AGENTS.md`, and the discovery metadata available to agent tools for an installed skill.
 2. The final step should say when the agent must stop for a person.
-3. A workflow should describe an operation without naming a specific agent tool. Put tool-specific instructions in a separate skill and refer to it explicitly.
+3. A workflow's `description` should not name a specific agent tool. In a format 2 or later factory, put each tool's steps in a [`when` or `switch` block](environments.md#directives), or in a partial that the workflow imports, so each developer's agent reads only its own. In a format 1 factory, put them in a separate skill and refer to it explicitly.
 4. A workflow must refer to templates and scripts by repository-relative path, such as `.factory/templates/plan.md`.
 
-For example, write "open a new worktree for this slice" in a workflow. Put the tool-specific command in a harness skill.
+For example, describe "open a new worktree for this slice" in the workflow, and put each tool's command in a `switch` over `env.workspace` in a partial the workflow imports.
 
 ## Skills
 
@@ -102,7 +122,7 @@ A skill that applies only in some environments says so in `factory.yaml` under [
 
 Metafab places this content at the start of the generated factory block in the root `AGENTS.md`. Keep it short. Put guidance that applies only to some tasks in a skill.
 
-In a format 2 factory, `.factory/AGENTS.md` can use [directives](environments.md#directives). `build` renders it for every declared value, so the root block is the same for every developer.
+In a format 2 or later factory, `.factory/AGENTS.md` can use [directives](environments.md#directives). `build` renders it for every declared value, so the root block is the same for every developer.
 
 ## Templates and scripts
 
@@ -145,13 +165,13 @@ requires:
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `format` | Yes | Format version: `1` or `2` |
+| `format` | Yes | Format version: `1`, `2` or `3` |
 | `name` | Yes | Factory name. It uses lowercase ASCII letters, digits, and hyphens |
 | `description` | No | One-line description |
 | `pipeline` | No | Ordered list of workflows |
 | `requires` | No | Repository files outside `.factory/` that the workflows need |
-| `env` | No | Format 2. Variables that describe a developer's environment. See [Environments](environments.md#declaring-variables) |
-| `skills` | No | Format 2. A condition for each skill that depends on the environment. See [Conditional skills](environments.md#conditional-skills) |
+| `env` | No | Format 2 and later. Variables that describe a developer's environment. See [Environments](environments.md#declaring-variables) |
+| `skills` | No | Format 2 and later. A condition for each skill that depends on the environment. See [Conditional skills](environments.md#conditional-skills) |
 
 These fields are required only when `factory.yaml` exists.
 
@@ -175,7 +195,7 @@ Pipeline rules:
 
 1. Each entry names a workflow in `.factory/workflows/`.
 2. Each workflow appears in the pipeline at most once.
-3. Workflows that are not in the pipeline are standalone and install like any other skill.
+3. Workflows that are not in the pipeline are standalone. A standalone workflow that is a `SKILL.md` installs like any other skill; a workflow file is read in place and is not installed. `metafab map` lists both.
 4. Version 1 pipelines are linear. They have no branches.
 
 Version 1 uses the pipeline only to describe the flow in `AGENTS.md`. It does not locate, track, or start work. Metafab does not enforce `stop`; it only writes the stop instruction into generated output.
@@ -200,9 +220,9 @@ Metafab parses YAML as YAML 1.2. YAML documents and skill frontmatter must be ma
 
 Aliases must not expand a document past 100 values. An alias counts as the anchor's use count times the count of the anchor's largest value, where the use count is one for the anchored node plus one for each alias to it. Aliases inside those values count the same way, so counts multiply through a chain of anchors instead of adding: two aliases to an anchor whose largest value counts 2 count 4, not 3. The error names the alias that crosses the limit. An alias that refers to its own anchor is also an error.
 
-`factory.yaml` accepts only `format`, `name`, `description`, `pipeline`, and `requires`, and, with format 2, `env` and `skills`. Unknown fields are errors. Field values have these types:
+`factory.yaml` accepts only `format`, `name`, `description`, `pipeline`, and `requires`, and, with format 2 and later, `env` and `skills`. Unknown fields are errors. The fix names the closest known field when there is one; otherwise it says to remove the field or use a known name, or to upgrade Metafab if the factory was written for a newer version. Field values have these types:
 
-- `format` is the integer `1` or `2`.
+- `format` is the integer `1`, `2` or `3`.
 - `name` is a non-empty string that follows the factory name rule above.
 - `description` is an optional non-empty, single-line string.
 - `pipeline` is an optional list.
@@ -221,20 +241,20 @@ Unknown skill frontmatter fields are preserved and are not errors.
 
 A factory is valid when all the following statements are true:
 
-1. Every `SKILL.md` contains `name` and `description`.
+1. Every `SKILL.md` contains `name` and `description`, and every workflow file contains a non-empty, single-line `description`.
 2. Each skill name matches its directory name.
 3. No skill directory contains another skill directory.
-4. Every skill name is unique across the complete factory.
-5. Skill names use only lowercase ASCII letters, digits, and hyphens. A name does not start or end with a hyphen, does not contain two consecutive hyphens, and is at most 64 characters.
+4. Every workflow and skill name is unique across the complete factory. `workflows/x.md` beside `workflows/x/workflow.md` or `workflows/x/SKILL.md` is two workflows named `x`.
+5. Workflow and skill names use only lowercase ASCII letters, digits, and hyphens. A name does not start or end with a hyphen, does not contain two consecutive hyphens, and is at most 64 characters.
 6. YAML, frontmatter, and field values follow the grammar above.
-7. `factory.yaml`, when present, contains `format` and `name`, and `format` is `1` or `2`.
+7. `factory.yaml`, when present, contains `format` and `name`, and `format` is `1`, `2` or `3`.
 8. Each pipeline entry names an existing workflow, and no workflow appears twice.
 9. Pipeline entries use only the `stop` option. Reserved options are errors in version 1.
-10. No factory skill name starts with `metafab`.
+10. No factory skill or workflow name starts with `metafab`.
 11. No `SKILL.md` sits directly in a reserved top-level directory: `workflows/`, `skills/`, `templates/`, `scripts/`, `scorers/`, `rules/` or `runtimes/` (see [Reserved names](#reserved-names)), such as `.factory/workflows/SKILL.md`. Those directories hold skills; they are not skills.
 12. Each `requires` path is a safe repository path outside Metafab's own files. It is relative and uses `/` separators. It has no empty, `.` or `..` segment, no trailing `/`, no `\`, `:`, `*`, `?`, `"`, `<`, `>`, `|` or control character, no segment that ends in a dot or a space, no Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`, with or without an extension), and no segment Git reads as `.git`. It is not one of these forbidden targets and not below one, nor a directory that holds one (`.claude`, `.agents`): `.factory`, `.claude/skills`, `.agents/skills`, and the root `AGENTS.md`, `CLAUDE.md`, `.gitignore` and `.gitattributes` (so `.gitignore/x`, `.claude/skills` itself and `.claude` itself are refused too, while `.claude/settings.json` is allowed). These comparisons ignore letter case. No two paths are equal when letter case is ignored, and no path is below another.
 13. Each `requires` template starts with `.factory/templates/`, follows the path rules of rule 12 for the part after that prefix, and names an existing regular file. Its real path, with every link resolved at the template itself and in any parent directory, is inside `.factory/`. Its name is not `SKILL.md` in any letter case, and no directory from `.factory/templates/` down to the template's own directory holds an entry named `SKILL.md` in any letter case, so the template is never part of an installed skill. Directories whose name starts with `.` are checked the same way, although `build` ignores them.
-14. `env` and `skills` appear only with `format: 2`, and a format 2 factory follows [Environments: Validation](environments.md#validation) rules 1 to 4 and 6: its variables, conditional skills, directives, conditions and switches are valid in every branch.
+14. `env` and `skills` appear only with format 2 or later, and such a factory follows [Environments: Validation](environments.md#validation) rules 1 to 6: its variables, conditional skills, directives, conditions and switches are valid in every branch, and every import resolves inside `.factory/` without a loop.
 
 `metafab check` reports each error with a file path, line number, and suggested fix.
 
@@ -246,10 +266,11 @@ The format defines these names at the top of `.factory/`:
 
 - `factory.yaml`
 - `AGENTS.md`
-- `workflows/`
+- `workflows/` holds workflow skills, and in format 3 also the two workflow files: `<name>.md` and `<name>/workflow.md`
 - `skills/`
 - `templates/`
 - `scripts/`
+- `automations/` (format 2 and later; see [Automations](automations.md)). In a format 1 factory it is an ordinary directory, and skills in it install as before
 
 The format reserves these names for future versions:
 
@@ -259,4 +280,4 @@ The format reserves these names for future versions:
 
 A version 1 factory can use reserved directories. Metafab installs any skills in them as ordinary skills.
 
-Names that start with `metafab` belong to the Metafab tool. Version 1 rejects a factory skill whose name starts with `metafab`. Teams can use any other top-level name.
+Names that start with `metafab` belong to the Metafab tool. Every format rejects a factory skill or workflow whose name starts with `metafab`. Teams can use any other top-level name.

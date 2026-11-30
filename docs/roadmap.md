@@ -62,8 +62,8 @@ A team can publish a factory as a fab and other teams can import and update it.
 Fixes to 1.0 found by the reviews and verification of Milestone 3. They ship in 2.0, not as 1.0.x patches (decided 2026-11-15). The first three share files with 2.011 to 2.014, so they run after 2.011 merges and before 2.012.
 
 - [x] [1.026 Error and JSON contract](plans/1.026-error-and-json-contract.md): every error has a `fix:` line, every `--json` result has `problems`, problem files use `/` on Windows; the types refuse a new site
-- [ ] [1.027 CLI and source fixes](plans/1.027-cli-and-source-fixes.md): `-help` is an unknown option, a private test build per file, the publish label, `upstream.source` schemes, `#` in `publish.git`, `git+file://localhost/`, kept local files in the import summary
-- [ ] [1.028 Worktree hooks find metafab](plans/1.028-worktree-hooks-find-metafab.md): the hook tries the main worktree's `node_modules/.bin/metafab` before `PATH`, so `git worktree add` builds the new worktree
+- [x] [1.027 CLI and source fixes](plans/1.027-cli-and-source-fixes.md): `-help` is an unknown option, a private test build per file, the publish label, `upstream.source` schemes, `#` in `publish.git`, `git+file://localhost/`, kept local files in the import summary
+- [x] [1.028 Worktree hooks find metafab](plans/1.028-worktree-hooks-find-metafab.md): the hook tries the main worktree's `node_modules/.bin/metafab` before `PATH`, so `git worktree add` builds the new worktree
 - [x] [1.029 Orb setup unshallow](plans/1.029-orb-setup-unshallow.md): `.agents/setup` unshallows last and warns instead of stopping when GitHub credentials are not ready
 
 ## Milestone 4: Environments (version 2)
@@ -72,12 +72,33 @@ A team compiles one factory for each developer's environment: the factory declar
 
 - [x] [2.011 Environment declarations and selection](plans/2.011-environment-selection.md): `format: 2`, `env` in `factory.yaml`, selection from `--env`, `FACTORY_ENV_*` and Git config, `metafab env`, `env set`, `env unset`
 - [x] [2.012 Conditional blocks and skills](plans/2.012-conditional-blocks.md): `when` and `switch` directives, labels for partial matches, `skills:` conditions, `check` validates every branch
-- [ ] [2.013 Imports and partials](plans/2.013-imports.md): `factory:import`, shared partials in `.factory/partials/`, path rules and import loops
-- [ ] [2.014 Preview and authoring guidance](plans/2.014-preview-and-guidance.md): `build --out`, the `metafab` skill's Environments section, the workflow guidance rule
-- [ ] [2.016 Prerelease 2.0.0-next.1](plans/2.016-prerelease-next.md): the release workflow publishes a prerelease version under the npm dist-tag `next` and never moves `latest`; `@seasb/metafab@2.0.0-next.1`
-- [ ] [2.015 This repository's factory uses environments](plans/2.015-dogfood-environments.md): fab-basic 0.2.0 declares `harness` and `workspace` with partials for sub-agents and workers; this repository updates to it, pins 2.0.0-next.1, and `.agents/setup` selects Amp and orbs
+- [x] [2.013 Imports and partials](plans/2.013-imports.md): `factory:import`, shared partials in `.factory/partials/`, path rules and import loops
+- [x] [2.014 Preview and authoring guidance](plans/2.014-preview-and-guidance.md): `build --out`, the `metafab` skill's Environments section, the workflow guidance rule
+- [x] [2.016 Prerelease 2.0.0-next.1](plans/2.016-prerelease-next.md): the release workflow publishes a prerelease version under the npm dist-tag `next` and never moves `latest`; `@seasb/metafab@2.0.0-next.1`
+- [x] [2.015 This repository's factory uses environments](plans/2.015-dogfood-environments.md): fab-basic 0.2.0 declares `harness` and `workspace` with partials for sub-agents and workers; this repository updates to it, pins 2.0.0-next.1, and `.agents/setup` selects Amp and orbs
+- [x] [2.017 Release 2.0.0](plans/2.017-release-2-0-0.md): `@seasb/metafab@2.0.0` under `latest`, so the plain `npx @seasb/metafab` reads format 2 fabs again; an unknown `factory.yaml` field's fix names upgrading Metafab
+- [x] [2.018 Use metafab 2.0.0](plans/2.018-use-metafab-2.md): fab-basic 0.2.1 runs plain `npx --yes @seasb/metafab`, and this repository depends on `^2.0.0` and updates to it
 
-## Milestone 5: Store (version 2, draft plans)
+## Milestone 4.1: Automations (version 2.x)
+
+A factory declares work that runs on its own, and Metafab registers it in the harness that schedules it, Orca or Amp. Each run's prompt is rendered for its environment when the run starts. What to build: [Automations](specs/automations.md). The design comes from the earlier factory's automations. 2.019 and 2.020 are approved (2026-11-27).
+
+- [x] [2.019 Automations format and prompt](plans/2.019-automations-format-and-prompt.md): `.factory/automations/`, `run.md`, validation in `check`, `metafab automations list`, `prompt` and `stub`
+- [x] [2.020 Automations sync](plans/2.020-automations-sync.md): `sync orca` through the Orca CLI, `plan amp` and the built-in `metafab-automations` skill for Amp
+- [ ] fab-basic's `run.md` with a `switch env.harness` for asking, notifying and chaining, its daily `sync-automations` automation, and this repository's first automation (needs a plan; after 2.020)
+
+## Milestone 4.2: Workflow files (version 2.1)
+
+A workflow can be a plain Markdown file, `.factory/workflows/<name>.md` or `<name>/workflow.md`, that agents read from `.factory/` instead of loading as a skill; only `SKILL.md` installs as a skill. Root `AGENTS.md` shows the factory layout and a table of every workflow. 2.021 to 2.025 are approved (2026-11-28); 2.025 stays `draft` until 2.1.0 is on npm.
+
+- [x] [2.021 One format helper](plans/2.021-format-helper.md): the known formats and each feature's minimum format in one module; no behaviour change
+- [x] [2.022 Workflow files](plans/2.022-workflow-files.md): `format: 3`, `workflows/<name>.md` and `workflows/<name>/workflow.md`, never installed, checked like skills; `create --skill`
+- [x] [2.023 Workflows in root AGENTS.md](plans/2.023-agents-md-workflows.md): the layout tree and a name, file and when-to-use table; `agents-md: { workflows: false }` turns it off
+- [x] [2.024 Release 2.1.0](plans/2.024-release-2-1-0.md): `@seasb/metafab@2.1.0` under `latest`
+- [x] [2.025 Use workflow files](plans/2.025-use-workflow-files.md): fab-basic 0.3 renames its workflows to plain files and drops its own table; this repository updates to it
+- [x] [2.027 Release 2.1.1](plans/2.027-release-2-1-1.md): `@seasb/metafab@2.1.1` under `latest`, and 2.0.0-next.1, 2.0.0 and 2.1.0 deprecated
+
+## Milestone 5: Store (version 2.x, draft plans)
 
 A team keeps its factory's working documents and scores in a shared store outside Git, with a local mirror for agents. What to build: [Store](specs/store.md) and [Store protocol](specs/store-protocol.md). These plans are drafts awaiting approval.
 
@@ -91,7 +112,6 @@ A team keeps its factory's working documents and scores in a shared store outsid
 - [ ] [2.008 Scorers](plans/2.008-scorers.md): `.factory/scorers/<name>.md`, `scorer list`, `prompt`, `record`
 - [ ] [2.009 Import, hooks and skill](plans/2.009-import-hooks-and-skill.md): `store import` from Git, `post-checkout` pulls new worktrees, the skill's Store section
 - [ ] [2.010 Git backend](plans/2.010-git-backend.md): `backend: git` keeps the store on `refs/metafab/store` in this repository, or on a branch of a separate one; no server and no login
-- [ ] Release 2.0.0 (needs a plan)
 - [ ] This repository keeps plans, intake and changelog in Metastore Cloud, and its workflows run scorers (needs a plan; after Metastore Cloud's first release, built in `seasb/metafab-metastore` from [its draft](specs/next/metastore-cloud.md))
 
 ## Order and parallel work
@@ -126,13 +146,31 @@ A team keeps its factory's working documents and scores in a shared store outsid
 Milestone 4 is a chain: each plan extends the parser, renderer or command the one before it adds. 2.016 publishes `@seasb/metafab@2.0.0-next.1` under the `next` dist-tag once 2.014 has merged; it changes only the release workflow, its tests and the version, so it shares no paths with 2.011 to 2.014. 2.015 also waits for 2.016 (fab-basic 0.2.0 and this repository pin the prerelease), 1.024 (which imports fab-basic, carrying PR #25's Amp flow as hand-written variants; PR #25 merges before 1.024 is built) and 1.025 (whose devDependency 2.015 moves, so the hooks read format 2). 2.015's factory rewrite happens in fab-basic, outside this repository, before its pull request here. 2.011 introduces `format: 2`, so it comes before the store plans too.
 
 ```text
+2.015 + 2.016 + 1.028 ── 2.017 ── v2.0.0 on npm ── 2.018
+```
+
+2.017 releases `main` as 2.0.0 without the store, which follows as 2.1.0 (decided 2026-11-24). 2.018 stays `draft` until `v2.0.0` is on npm, so it is never stacked on 2.017's branch: it installs the published package.
+
+```text
+2.019 ── 2.020
+```
+
+Milestone 4.1 builds on the released environments work (2.011 to 2.014) and on 1.028's `cliLookup`, all merged. 2.019 changes `validate.ts`, `load.ts` and `types.ts` in `src/core/factory/`, as 2.001 does, so the two never run side by side; in roadmap order 2.019 goes first.
+
+```text
+2.020 ── 2.021 ── 2.022 ── 2.023 ── 2.024 ── v2.1.0 on npm ── 2.025
+```
+
+Milestone 4.2 is a chain stacked on 2.020 (decided 2026-11-28, while #51 takes small fixes). 2.021, 2.022 and 2.023 change the factory model and build files that 2.020 and 2.001 also change (`types.ts`, `load.ts`, `validate.ts`, `build/plan.ts`), so none runs beside those. 2.025 stays `draft` until `v2.1.0` is on npm, like 2.018. The store, planned as 2.1.0 before, ships in a later minor.
+
+```text
 1.012 + 1.023 ── 2.011 ── 2.001 ── 2.002 ──┐
 1.020 ─────────────────────────────────────┴─ 2.003 ── 2.004 ─┬─ 2.005 ── 2.006 ─┬─ 2.009
                                                               ├─ 2.007 ── 2.008 ─┘
                                                               └─ 2.010
 ```
 
-Milestone 5 is mostly a chain, because each plan builds on the model the one before it adds. 2.001 needs only 2.011 from Milestone 4, but it changes the same factory files as 2.012 and 2.013 (`factory-yaml.ts`, `types.ts`, `validate.ts`, `load.ts`), so it never runs beside them; in roadmap order it starts after 2.014. After 2.004 merges, 2.007 shares no paths with 2.005 and 2.006 and can run beside them. 2.003 registers every later command as a stub, so each later plan owns only its own command files. 2.010 touches only backend and configuration code, so it can run beside 2.005 to 2.009. Release 2.0.0 after 2.009 and 2.010.
+Milestone 5 is mostly a chain, because each plan builds on the model the one before it adds. 2.001 needs only 2.011 from Milestone 4, but it changes the same factory files as 2.012 and 2.013 (`factory-yaml.ts`, `types.ts`, `validate.ts`, `load.ts`), so it never runs beside them; in roadmap order it starts after 2.014. After 2.004 merges, 2.007 shares no paths with 2.005 and 2.006 and can run beside them. 2.003 registers every later command as a stub, so each later plan owns only its own command files. 2.010 touches only backend and configuration code, so it can run beside 2.005 to 2.009. Release the store after 2.009 and 2.010.
 
 ## Open questions
 
@@ -151,6 +189,10 @@ Record answered questions here with the date and the commit that applied them.
 
 | Date | Decision | Applied in |
 | --- | --- | --- |
+| 2026-11-29 | Release `main` as 2.1.1 and deprecate 2.0.0-next.1, 2.0.0 and 2.1.0, which carry a retired project name; no unpublish (Sebastian) | [2.027](plans/2.027-release-2-1-1.md) |
+| 2026-11-28 | Approve workflow files: `workflows/<name>.md` and `workflows/<name>/workflow.md` under `format: 3`, read in place from `.factory/` and never installed, while every `SKILL.md` still installs; a generated Workflows section in root `AGENTS.md` (layout, how to read directives, name/file/when table), off with `agents-md: { workflows: false }`; one format helper first; released as 2.1.0, so the store moves to a later minor | [2.021](plans/2.021-format-helper.md) to [2.025](plans/2.025-use-workflow-files.md) |
+| 2026-11-27 | Approve the automations direction: a slim `automation.md` (`owner`, `enabled`, `checkout`, `triggers`, prose body), a registered stub that renders the prompt at run time, harness text in `run.md` with env directives, `sync orca` through the Orca CLI, and `plan amp` applied by the built-in `metafab-automations` skill. Planned as 2.019 and 2.020, because 2.017 and 2.018 became the 2.0.0 release | [Automations](specs/automations.md), [2.019](plans/2.019-automations-format-and-prompt.md), [2.020](plans/2.020-automations-sync.md) |
+| 2026-11-24 | Release 2.0.0 now with environments and the v1 fixes; the store ships as 2.1.0. 2.0.0's unknown-field fix names upgrading Metafab. The checks in real OpenCode and Claude Code sessions do not gate the release, and the open 1.x intake bugs go to 2.0.x | [2.017](plans/2.017-release-2-0-0.md), [2.018](plans/2.018-use-metafab-2.md) |
 | 2026-11-15 | Approve Plan 2.015 as written, including its proposed decisions. It is built against the unreleased branches first (fab-basic on a branch with a draft pull request, the CLI from its own stacked checkout) so the person can evaluate the environments stack, and it pins `2.0.0-next.1` and fab-basic `^0.2.0` once both are released. Stacked plans are linked as GitHub stacks so a whole stack can merge at once | [2.015](plans/2.015-dogfood-environments.md) |
 | 2026-11-15 | `update` merges frontmatter line by line, as 1.010 shipped. A field-level merge waits until someone files a real conflict | [Sharing](specs/sharing.md), [1.010](plans/1.010-update-diff-detach.md#open-questions) |
 | 2026-11-15 | Duplicate skills: Copilot CLI 1.0.112 lists each skill once, as opencode does. Cursor and VS Code Copilot Chat were not verified in 1.0. No setting to avoid duplicates in v1: a team selects only the targets it uses | [Building](specs/building.md#duplicate-skills), [README](specs/README.md#open-questions), [verification](verification.md#agent-tools) |

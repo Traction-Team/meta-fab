@@ -7,6 +7,7 @@ import semver from "semver";
 import * as ssri from "ssri";
 import { ExitCode, MetafabError } from "../../errors.js";
 import type { UpstreamEntry } from "../config/types.js";
+import { formatListText, isFactoryFormat } from "../factory/format.js";
 import { cacheWriteError, fabKey, getOrCreate } from "./cache.js";
 import type { CacheLayout } from "./cache.js";
 import { cacheRoot, cacheLayout } from "./cache.js";
@@ -337,12 +338,12 @@ function checkNpmFormat(packageJson: Record<string, unknown>, sourceLabel: strin
       'Add "metafab": { "format": 1 } to package.json',
     );
   }
-  if (metafab.format !== 1 && metafab.format !== 2) {
+  if (!isFactoryFormat(metafab.format)) {
     throw npmFabError(
       sourceLabel,
       "package.json",
       `Unknown factory format ${JSON.stringify(metafab.format)}`,
-      "Use format 1 or 2, or upgrade @seasb/metafab",
+      `Use format ${formatListText()}, or upgrade @seasb/metafab`,
     );
   }
 }
@@ -557,12 +558,13 @@ export async function fetchNpm(
     validate: (dir) => validateExtractedFab(dir, sourceLabel).then(() => fabDir),
     create: async (staging) => {
       // `extractTarball` creates the staging directory; a cache Metafab cannot
-      // write is reported as a cache write failure, not a bad tarball.
+      // write is reported as a cache write failure naming the entry's final
+      // path, because the staging directory is removed before the person reads
+      // the message. `getOrCreate` validates the staging directory itself.
       await extractTarball(tarball, staging, {
         stripPrefix: "package",
-        writeError: (target, error) => cacheWriteError(target, layout.root, error),
+        writeError: (_target, error) => cacheWriteError(fabDir, layout.root, error),
       });
-      await validateExtractedFab(staging, sourceLabel);
     },
   });
 

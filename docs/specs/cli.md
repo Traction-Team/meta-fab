@@ -23,6 +23,8 @@ The npm package is `@seasb/metafab`. It provides the `metafab` command and requi
 
 Use the scoped package name with `npx` unless the project already installs it. The unscoped `metafab` package is unrelated.
 
+A factory with `format: 2` needs Metafab 2 or later, and one with `format: 3` needs Metafab 2.1 or later. An older Metafab refuses a fab whose factory format it does not know at `import` and `update` with exit code 4 (`Unknown factory format 3`), and reports a rule 7 error that names the formats it reads, with exit code 1, when `check`, `build` or `publish` reads a repository's own `.factory/factory.yaml` that is newer (`"format" must be the integer 1` in Metafab 1, `"format" must be 1 or 2` in Metafab 2.0); `publish` fails this way because it runs `check` first. Prereleases are published under the npm dist-tag `next` and never under `latest`.
+
 Git is required only for Git-based fab sources, and to read or write an [environment selection](environments.md#selecting-an-environment) in Git config.
 
 ## Command behaviour
@@ -37,7 +39,7 @@ All commands follow these rules:
 6. Missing non-interactive input produces exit code 2 and a machine-readable list of required values.
 7. `import` and `update` never run package scripts or factory scripts. They create a required file only by copying its template.
 8. Repeated `init`, `build`, `map`, `check`, and `env` commands are safe.
-9. `metafab <command> --help` (or `-h`) prints the command's usage line, its one-line description, its arguments and its options, and exits 0. It does not read the factory, run Git, use the network or prompt. With `--json` it writes the same as one JSON object. `metafab pipeline --help` lists the `pipeline` subcommands. `metafab --help` lists the commands, and `metafab --help <command>` is the same as `metafab <command> --help`.
+9. `metafab <command> --help` (or `-h`) prints the command's usage line, its one-line description, its arguments and its options, and exits 0. Only `--help`, `-h` and a repeated `-h` such as `-hh` ask for help. Any other word after one dash is read as a group of short options. So `-help` and `-jh` are unknown options: the command exits with code 1 and writes nothing. When the letters after the single dash spell one of the command's long options, such as `-help` or `-dry-run`, the fix suggests the two-dash form (`--help`). It does not read the factory, run Git, use the network or prompt. With `--json` it writes the same as one JSON object. `metafab pipeline --help` lists the `pipeline` subcommands. `metafab --help` lists the commands, and `metafab --help <command>` is the same as `metafab <command> --help`.
 10. When standard input ends before a prompt is answered, the value is missing input: the command exits with code 2 and the machine-readable list of required values, and writes nothing. Every prompt comes before the command's first write.
 
 ### Finding the factory
@@ -61,9 +63,11 @@ The CLI creates files but does not provide an interactive editor. A person or ag
 | Command | Behaviour |
 | --- | --- |
 | `metafab init [--agents <list>] [--adopt] [--git-hooks \| --no-git-hooks]` | Creates missing factory files, then runs `build` |
-| `metafab build [--env <variable>=<values>]...` | Compiles the factory for the agent tools in `metafab.yaml` and the selected environment, and removes obsolete output owned by Metafab |
+| `metafab build [--env <variable>=<values>]... [--out <dir>]` | Compiles the factory for the agent tools in `metafab.yaml` and the selected environment, and removes obsolete output owned by Metafab. With `--out`, writes a preview to `<dir>` instead |
 
-`build` takes one option, `--env`, which [selects an environment](environments.md#selecting-an-environment) for this run. It never changes which agent tools `build` writes for: edit [`metafab.yaml`](configuration.md) for that. To remove all output, set `agents: []` and run `build`.
+`build` takes two options. `--env` [selects an environment](environments.md#selecting-an-environment) for this run. `--out <dir>` writes a [preview](environments.md#commands) of the output to `<dir>` and changes nothing else. Neither changes which agent tools `build` writes for: edit [`metafab.yaml`](configuration.md) for that. To remove all output, set `agents: []` and run `build`.
+
+`build --out` exits 5 when `<dir>` exists and is not empty, and 1 when `<dir>` is a file or lies inside `.factory/`, `.claude/skills/` or `.agents/skills/`.
 
 `init` creates these entries when they are missing:
 
@@ -118,7 +122,7 @@ Run `metafab init` again to adopt a skill added directly to a managed destinatio
 
 | Command | Behaviour |
 | --- | --- |
-| `metafab create <path> [--description <text>]` | Creates `.factory/<path>/SKILL.md` with valid frontmatter. The last path segment is the skill name |
+| `metafab create <path> [--description <text>] [--skill]` | Creates `.factory/<path>/SKILL.md` with valid frontmatter, or in format 3 `.factory/workflows/<name>.md` for a workflow. The last path segment is the name |
 | `metafab pipeline add <workflow> [--after <workflow>] [--stop <text>]` | Adds an existing workflow to the pipeline, at the end or after `--after` |
 | `metafab pipeline remove <workflow>` | Removes a workflow from the pipeline. The workflow file does not change |
 
@@ -126,13 +130,15 @@ To rename a skill, move its directory and change `name` in its `SKILL.md`; for a
 
 `pipeline remove` refuses an entry whose `factory.yaml` anchor another entry aliases: it exits with code 1, changes nothing, and the suggested fix is `Remove the alias to <anchor> first`.
 
-The path places the skill. For example, `metafab create workflows/review-slice` creates a workflow, and `metafab create review/security` creates a skill in the `review` group.
+The path places the skill or workflow. For example, `metafab create workflows/review-slice` creates a workflow, and `metafab create review/security` creates a skill in the `review` group.
 
-`create` requires a non-empty description. It uses `--description` when present, asks for the description when standard input is a terminal, and exits with code 2 without changing files when neither source is available. The generated file contains `name` and `description` frontmatter, followed by a heading made from the skill name and an empty body.
+In a format 3 factory, a path of exactly `workflows/<name>` writes the workflow file `.factory/workflows/<name>.md`, which agents read in place and `build` never installs. `--skill` writes `.factory/workflows/<name>/SKILL.md` instead, which `build` installs. Every other path, and every path in a format 1 or 2 factory, writes a `SKILL.md`, and `--skill` there changes nothing.
+
+`create` requires a non-empty description. It uses `--description` when present, asks for the description when standard input is a terminal, and exits with code 2 without changing files when neither source is available. A generated `SKILL.md` contains `name` and `description` frontmatter; a workflow file contains `description` frontmatter and no `name`. Both end with a heading made from the name and an empty body.
 
 Before writing, `create` validates the resulting name. It refuses a path inside an existing skill directory, a path that would contain an existing skill directory, and a path that is itself a [reserved top-level directory](factory-format.md#reserved-names), such as `workflows`.
 
-`create` stops when the name is not unique in the factory, including a skill directory it cannot read. It prints the new path and does not run `build`.
+`create` stops when the name is not unique in the factory, including a skill directory it cannot read, and when any form of a workflow's name already exists. It prints the new path, then `Run metafab build to install the change.` for a `SKILL.md` or `Agents read it in place from .factory/.` for a workflow file. It does not run `build`.
 
 Metafab does not create templates, scripts, or other files. Create them directly.
 
@@ -171,7 +177,7 @@ With `--json`, `map` also includes each skill's path and frontmatter.
 
 With `--env`, `check` compares the installed output with a build for that selection.
 
-In a format 2 factory, `check` validates every directive branch and every conditional skill whatever the selection; only the comparison with installed output depends on it.
+In a format 2 or later factory, `check` validates every directive branch and every conditional skill whatever the selection; only the comparison with installed output depends on it.
 
 When items 1 to 4 include an error, items 7 and 8 are not checked, and `check` says so with one warning.
 
@@ -188,6 +194,18 @@ Each problem includes a path, line number, and suggested fix. Errors return exit
 | `metafab publish [--dry-run] [--tag <tag>]` | Packages `.factory/` as a fab and publishes it to npm, a Git fab repository, or both |
 
 See [Sharing a factory](sharing.md) for source handling, merge rules, and publication behaviour.
+
+### Run work on its own
+
+| Command | Behaviour |
+| --- | --- |
+| `metafab automations list [--json]` | Every automation in name order, with its owner, enabled state, checkout, triggers and the automations that run after it |
+| `metafab automations prompt <name> [--target <target>] [--env <variable>=<values>]...` | Prints one run's prompt |
+| `metafab automations stub <name> --target <orca\|amp> [--branch <trunk>]` | Prints the text a target registers |
+| `metafab automations plan <target> [--agent <id>] [--branch <trunk>]` | Prints the desired set for the target's account, and for `orca` the changes a sync would make |
+| `metafab automations sync orca [--agent <id>] [--branch <trunk>] [--dry-run]` | Makes Orca match the files |
+
+See [Automations](automations.md) for the files, the prompt, the stub, sync and validation.
 
 ## Configuration
 

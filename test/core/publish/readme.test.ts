@@ -59,6 +59,30 @@ describe("resolveReadme", () => {
     expect(readme).toContain("npx @seasb/metafab import @seasb/fab-demo");
   });
 
+  test("lists workflow files with their descriptions, not under Skills", async () => {
+    const target = await repo({
+      files: {
+        ".factory/factory.yaml": "format: 3\nname: demo\npipeline:\n  - a\n  - b\n",
+        ".factory/workflows/a.md": "---\ndescription: Workflow a.\n---\n\n# A\n",
+        ".factory/workflows/b/workflow.md": "---\ndescription: Workflow b.\n---\n\n# B\n",
+      },
+    });
+    await rm(target.path(".factory", "README.md"));
+
+    const readme = await resolve(target);
+    const workflows = readme.slice(
+      readme.indexOf("## Workflows"),
+      readme.indexOf("## Skills"),
+    );
+    const skills = readme.slice(readme.indexOf("## Skills"), readme.indexOf("## Install"));
+
+    expect(workflows).toContain("- `a` — Workflow a.");
+    expect(workflows).toContain("- `b` — Workflow b.");
+    expect(skills).toContain("- `git` — Git conventions.");
+    expect(skills).not.toContain("`a`");
+    expect(skills).not.toContain("`b`");
+  });
+
   test("the generated import command uses the Git URL when there is no npm name", async () => {
     const target = await repo({
       publish: [
@@ -137,6 +161,28 @@ describe("resolveReadme", () => {
     expect(parseSource(source, { cwd: target.root })).toEqual({
       kind: "git",
       url: "file:///srv/my%23fab.git",
+      source,
+    });
+  });
+
+  test("encodes a # in an ssh path so the import line names the same repository", async () => {
+    // Git decodes `%23` in an `ssh://` URL, and a source reads a literal `#` as
+    // the ref, so the encoded line imports the repository publish wrote to.
+    const target = await repo({
+      publish: [
+        "publish:",
+        "  git: ssh://git@example.com/my#fab.git",
+        "  version: 1.2.0",
+        "",
+      ].join("\n"),
+    });
+    await rm(target.path(".factory", "README.md"));
+
+    const source = "ssh://git@example.com/my%23fab.git";
+    expect(await resolve(target)).toContain(`npx @seasb/metafab import ${source}`);
+    expect(parseSource(source, { cwd: target.root })).toEqual({
+      kind: "git",
+      url: source,
       source,
     });
   });

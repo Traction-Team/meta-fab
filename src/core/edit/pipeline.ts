@@ -4,8 +4,9 @@ import type { Document } from "yaml";
 import { MetafabError } from "../../errors.js";
 import type { ErrorProblem, Problem } from "../../errors.js";
 import { didYouMean } from "../../util/suggest.js";
+import { supportsFeature } from "../factory/format.js";
 import { loadFactory } from "../factory/load.js";
-import type { Skill } from "../factory/types.js";
+import type { Factory } from "../factory/types.js";
 import { isSingleLine } from "../../util/text.js";
 import {
   FACTORY_FILE,
@@ -56,17 +57,22 @@ function pipelineError(code: string, message: string, problems: Problem[]): Meta
   return new MetafabError(message, { code, problems });
 }
 
-function workflowNames(skills: readonly Skill[]): string[] {
-  return skills.filter((skill) => skill.isWorkflow).map((skill) => skill.name);
+/** The file a missing workflow would occupy: a workflow file in format 3, a SKILL.md before. */
+function workflowFilePath(factory: Factory, workflow: string): string {
+  const format = factory.factoryYaml?.format ?? 1;
+  return supportsFeature(format, "workflowFiles")
+    ? `.factory/workflows/${workflow}.md`
+    : `.factory/workflows/${workflow}/SKILL.md`;
 }
 
-function requireWorkflow(skills: readonly Skill[], workflow: string): void {
-  const workflowSkills = skills.filter((skill) => skill.isWorkflow);
-  if (workflowSkills.some((skill) => skill.name === workflow)) return;
+function requireWorkflow(factory: Factory, workflow: string): void {
+  if (factory.workflows.some((candidate) => candidate.name === workflow)) return;
 
-  const names = workflowNames(skills);
+  const names = factory.workflows.map((candidate) => candidate.name);
   const suggestion = didYouMean(workflow, names);
-  const skill = skills.find((candidate) => candidate.name === workflow);
+  const skill = factory.skills.find(
+    (candidate) => candidate.name === workflow && !candidate.isWorkflow,
+  );
 
   if (skill !== undefined) {
     const message = `"${workflow}" is a skill, not a workflow.`;
@@ -82,7 +88,7 @@ function requireWorkflow(skills: readonly Skill[], workflow: string): void {
   const message = `No workflow named "${workflow}".`;
   throw pipelineError("pipeline-missing-workflow", message, [
     problem(
-      `.factory/workflows/${workflow}/SKILL.md`,
+      workflowFilePath(factory, workflow),
       message,
       suggestion ?? `Create it with metafab create workflows/${workflow}`,
     ),
@@ -158,7 +164,7 @@ export async function addWorkflow(
   if (options.stop !== undefined) validateStop(options.stop);
 
   const factory = await loadFactory(root);
-  requireWorkflow(factory.skills, workflow);
+  requireWorkflow(factory, workflow);
 
   const existing = await readFactoryYamlText(factory.dir);
   let created = existing === undefined;

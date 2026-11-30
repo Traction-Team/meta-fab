@@ -11,7 +11,7 @@ import {
 import type { AdoptionFactory, AdoptionPlan } from "../../../src/core/adopt.js";
 import { BUILTIN_SKILL_NAMES } from "../../../src/core/build/plan.js";
 import { loadFactory } from "../../../src/core/factory/load.js";
-import { pathExists } from "../../../src/util/fs.js";
+import { listFiles, pathExists } from "../../../src/util/fs.js";
 import { makeRepo } from "../../helpers/makeRepo.js";
 import type { TempRepo } from "../../helpers/makeRepo.js";
 import { runCli } from "../../helpers/runCli.js";
@@ -160,6 +160,43 @@ describe("planAdoption", () => {
 
     expect(plan.moves).toEqual([]);
     expect(plan.blockers[0]!.message).toBe('Skill "release" already exists in .factory/');
+  });
+
+  test("blocks a name that is a workflow file in a format 3 factory", async () => {
+    const repo = await repoWith({
+      ".factory/factory.yaml": "format: 3\nname: demo\n",
+      ".factory/workflows/x.md": "---\ndescription: Do x.\n---\n\n# X\n",
+      ".claude/skills/x/SKILL.md": skill("x"),
+    });
+    const factory = await loadFactory(repo.root);
+
+    const plan = await planAdoption(repo.root, DESTINATIONS, factory);
+
+    expect(plan.moves).toEqual([]);
+    expect(plan.blockers).toHaveLength(1);
+    expect(plan.blockers[0]!.file).toBe(".claude/skills/x");
+    expect(plan.blockers[0]!.message).toBe('Skill "x" already exists in .factory/');
+  });
+
+  test("init --adopt exits 5 and changes nothing when a skill name is a workflow", async () => {
+    const workflow = "---\ndescription: Do x.\n---\n\n# X\n";
+    const repo = await repoWith({
+      ".factory/factory.yaml": "format: 3\nname: demo\n",
+      ".factory/workflows/x.md": workflow,
+      ".claude/skills/x/SKILL.md": skill("x"),
+    });
+    const before = await listFiles(repo.root);
+
+    const result = await runCli(["init", "--agents", "claude", "--adopt"], {
+      cwd: repo.root,
+      tty: false,
+    });
+
+    expect(result.code).toBe(5);
+    expect(result.stderr).toContain('Skill "x" already exists in .factory/');
+    expect(await listFiles(repo.root)).toEqual(before);
+    expect(await readFile(repo.path(".claude/skills/x/SKILL.md"), "utf8")).toBe(skill("x"));
+    expect(await readFile(repo.path(".factory/workflows/x.md"), "utf8")).toBe(workflow);
   });
 
   test("blocks a name declared by an existing factory skill under another directory", async () => {
@@ -719,8 +756,23 @@ describe("planAdoption", () => {
     );
   });
 
+  test("blocks a skill whose name is the automation built-in skill name", async () => {
+    const repo = await repoWith({
+      ".agents/skills/metafab-automations/SKILL.md": skill("metafab-automations"),
+    });
+
+    const plan = await planAdoption(repo.root, DESTINATIONS, undefined);
+
+    expect(plan.moves).toEqual([]);
+    expect(plan.blockers).toHaveLength(1);
+    expect(plan.blockers[0]!.file).toBe(".agents/skills/metafab-automations");
+    expect(plan.blockers[0]!.message).toBe(
+      'Skill "metafab-automations" clashes with the built-in "metafab-automations" skill that metafab build installs',
+    );
+  });
+
   test("uses the built-in skill names that build exports", () => {
-    expect(BUILTIN_SKILL_NAMES).toEqual(["metafab"]);
+    expect(BUILTIN_SKILL_NAMES).toEqual(["metafab", "metafab-automations"]);
   });
 
   test("blocks a symlinked .factory/skills destination", async () => {

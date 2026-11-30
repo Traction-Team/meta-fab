@@ -439,4 +439,40 @@ describe("build with directives", () => {
     expect(installed).toContain("**When v0 is one:**\nv0 is one.");
     expect(installed).toContain("**When v10 is one:**\nv10 is one.");
   });
+
+  test("installs a format 3 skill whose condition matches, then removes it", async () => {
+    const repo = track(
+      await makeRepo({
+        ".factory/factory.yaml": [
+          "format: 3",
+          "name: demo",
+          "",
+          "env:",
+          "  harness:",
+          "    values: [amp, claude]",
+          "",
+          "skills:",
+          "  amp-only: { when: env.harness == amp }",
+          "",
+        ].join("\n"),
+        ".factory/metafab.yaml": "agents: [codex]\nmetafab-skill: false\n",
+        ".factory/skills/amp-only/SKILL.md":
+          "---\nname: amp-only\ndescription: Amp only. Use in Amp.\n---\n\n# Amp only\n",
+      }),
+    );
+
+    const amp = await build(repo.root, ["harness=amp"]);
+
+    expect(amp.plan.errors).toEqual([]);
+    expect(await pathExists(repo.path(".agents/skills/amp-only/SKILL.md"))).toBe(true);
+
+    const claude = await build(repo.root, ["harness=claude"]);
+
+    expect(claude.plan.errors).toEqual([]);
+    expect(claude.report.changed).toContainEqual({
+      path: ".agents/skills/amp-only",
+      action: "removed",
+    });
+    expect(await pathExists(repo.path(".agents/skills/amp-only"))).toBe(false);
+  });
 });

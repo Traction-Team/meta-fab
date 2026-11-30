@@ -115,6 +115,25 @@ async function envFactory(): Promise<string> {
   return root;
 }
 
+const AUTOMATION = [
+  "---",
+  'owner: "*"',
+  "triggers:",
+  '  - schedule: { cron: "0 8 * * 1,4", tz: Australia/Sydney }',
+  "---",
+  "",
+  "Triage the backlog.",
+  "",
+].join("\n");
+
+/** A format 2 factory with one automation, for the `automations` commands. */
+function automationsFactory(): Promise<string> {
+  return newDirectory({
+    ".factory/factory.yaml": "format: 2\nname: contract\n",
+    ".factory/automations/intake/automation.md": AUTOMATION,
+  });
+}
+
 /** A mark4-like repository whose output is built, so `check` and `publish` have something to compare. */
 async function builtMark4(): Promise<string> {
   const root = await mark4();
@@ -161,6 +180,26 @@ const CASES: readonly ContractCase[] = [
     args: ["build"],
     prepare: mark4,
     exitCode: ExitCode.Ok,
+  },
+  {
+    command: "build",
+    name: "agents-md.workflows: false leaves the Workflows section out",
+    args: ["build"],
+    prepare: () =>
+      newDirectory({
+        ".factory/factory.yaml": "format: 1\nname: demo\npipeline:\n  - flow\n",
+        ".factory/workflows/flow/SKILL.md":
+          "---\nname: flow\ndescription: Flow. Use when testing.\n---\n\n# Flow\n",
+        ".factory/metafab.yaml":
+          "agents: [codex]\nmetafab-skill: false\nagents-md:\n  workflows: false\n",
+      }),
+    exitCode: ExitCode.Ok,
+    also: async (_json, cwd) => {
+      const block = await readFile(path.join(cwd, "AGENTS.md"), "utf8");
+      expect(block).not.toContain("## Workflows");
+      expect(block).toContain("## Pipeline");
+      expect(block).toContain("1. `flow`");
+    },
   },
   {
     command: "create",
@@ -240,6 +279,49 @@ const CASES: readonly ContractCase[] = [
       await writeFile(installed, `${await readFile(installed, "utf8")}\nStale edit.\n`, "utf8");
       return root;
     },
+    exitCode: ExitCode.Failed,
+  },
+  {
+    command: "automations list",
+    name: "a format 2 factory lists its automation",
+    args: ["automations", "list"],
+    prepare: automationsFactory,
+    exitCode: ExitCode.Ok,
+    also: (json) => {
+      expect(Array.isArray(json.automations)).toBe(true);
+    },
+  },
+  {
+    command: "automations prompt",
+    name: "a valid automation prints its prompt",
+    args: ["automations", "prompt", "intake"],
+    prepare: automationsFactory,
+    exitCode: ExitCode.Ok,
+    also: (json) => {
+      expect(typeof json.prompt).toBe("string");
+      expect(json.prompt).toContain("Run the factory automation `intake` unattended.");
+    },
+  },
+  {
+    command: "automations stub",
+    name: "a missing --target without a terminal needs input",
+    args: ["automations", "stub", "intake"],
+    prepare: automationsFactory,
+    exitCode: ExitCode.NeedsInput,
+    required: [{ name: "target", flag: "--target" }],
+  },
+  {
+    command: "automations plan",
+    name: "a missing target exits 1 with a fix",
+    args: ["automations", "plan"],
+    prepare: () => newDirectory(),
+    exitCode: ExitCode.Failed,
+  },
+  {
+    command: "automations sync",
+    name: "a missing target exits 1 with a fix",
+    args: ["automations", "sync"],
+    prepare: () => newDirectory(),
     exitCode: ExitCode.Failed,
   },
   {

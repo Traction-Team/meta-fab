@@ -15,6 +15,7 @@ export type SummaryGroupKey =
   | "setup"
   | "workflows"
   | "skills"
+  | "kept"
   | "preserved"
   | "conflicts"
   | "other";
@@ -50,6 +51,8 @@ export interface SummaryGroup {
 export interface SummaryContext {
   /** First line of the summary, such as `@seasb/fab-mark4 1.2.0 -> 1.3.0`. */
   title: string;
+  /** Local factory files the fab does not have, which `import` kept. */
+  kept?: string[];
   /** Paths whose local edits a merge preserved (`update` only). */
   preserved?: string[];
   /** Paths that contain conflict markers (`update` only). */
@@ -118,6 +121,44 @@ function skillDirectories(...trees: FileTree[]): Set<string> {
     }
   }
   return directories;
+}
+
+/** Whether `path` is a workflow file directly in `workflows/`: `workflows/<name>.md`. */
+function isWorkflowFilePath(path: string): boolean {
+  const name = baseName(path);
+  return parentDir(path) === "workflows" && name !== "SKILL.md" && name.endsWith(".md");
+}
+
+/**
+ * The workflow folders a fab adds: `workflows/<name>/workflow.md` or
+ * `workflows/<name>/SKILL.md` in a folder that did not exist before. A folder
+ * that holds both is one workflow, as the loader reads it.
+ */
+function newWorkflowDirectories(before: FileTree, after: FileTree): Set<string> {
+  const directories = new Set<string>();
+  for (const path of Object.keys(after)) {
+    const name = baseName(path);
+    const directory = parentDir(path);
+    if (parentDir(directory) !== "workflows") continue;
+    if (name !== "SKILL.md" && name !== "workflow.md") continue;
+    if (Object.keys(before).some((previous) => previous.startsWith(`${directory}/`))) continue;
+    directories.add(directory);
+  }
+  return directories;
+}
+
+/** A workflow file whose name is new: no `workflows/<name>/` folder existed before. */
+function isNewWorkflowFile(path: string, before: FileTree): boolean {
+  if (!isWorkflowFilePath(path)) return false;
+  const stem = baseName(path).slice(0, -".md".length);
+  return !Object.keys(before).some((previous) => previous.startsWith(`workflows/${stem}/`));
+}
+
+/** The first `# ` heading of a workflow's file: `workflow.md`, else `SKILL.md`. */
+function workflowTitle(directory: string, after: FileTree): string | undefined {
+  return skillTitle(
+    after[`${directory}/workflow.md`]?.text ?? after[`${directory}/SKILL.md`]?.text,
+  );
 }
 
 function isInSkillDirectory(relativePath: string, directories: Set<string>): boolean {
@@ -281,6 +322,7 @@ const HEADINGS: Record<SummaryGroupKey, string> = {
   setup: "Repository files the factory needs",
   workflows: "Workflows",
   skills: "Skills",
+  kept: "Local files kept, not in the fab",
   preserved: "Local edits preserved",
   conflicts: "Conflicts",
   other: "Other",
@@ -319,8 +361,8 @@ function requirementEntry(result: RequirementResult): SummaryEntry {
  * Compare two factory snapshots and group the changes by the risk they carry.
  *
  * The groups follow the spec order: code, every-session files, required
- * repository files, workflows, skills, other files, preserved local edits, and
- * conflicts.
+ * repository files, workflows, skills, other files, local files the fab does
+ * not have, preserved local edits, and conflicts.
  */
 export function summarise(before: FileTree, after: FileTree, ctx: SummaryContext): Summary {
   const conflicts = new Set(ctx.conflicts ?? []);
@@ -328,15 +370,7 @@ export function summarise(before: FileTree, after: FileTree, ctx: SummaryContext
   const directories = skillDirectories(before, after);
   const changes = changesOf(before, after);
 
-  const newWorkflows = new Set<string>();
-  for (const directory of directories) {
-    if (!directory.startsWith("workflows/")) continue;
-    if (!directory.split("/")[1] || directory.split("/").length !== 2) continue;
-    const prefix = `${directory}/`;
-    const existed = Object.keys(before).some((path) => path.startsWith(prefix));
-    const added = after[`${directory}/SKILL.md`];
-    if (!existed && added !== undefined) newWorkflows.add(directory);
-  }
+  const newWorkflows = newWorkflowDirectories(before, after);
 
   const entries: Record<SummaryGroupKey, SummaryEntry[]> = {
     code: [],
@@ -344,6 +378,7 @@ export function summarise(before: FileTree, after: FileTree, ctx: SummaryContext
     setup: [],
     workflows: [],
     skills: [],
+    kept: [],
     preserved: [],
     conflicts: [],
     other: [],
@@ -364,13 +399,25 @@ export function summarise(before: FileTree, after: FileTree, ctx: SummaryContext
     if (key === "workflows" && newWorkflows.has(directory)) {
       if (!reportedWorkflows.has(directory)) {
         reportedWorkflows.add(directory);
-        const title = skillTitle(after[`${directory}/SKILL.md`]?.text);
+        const title = workflowTitle(directory, after);
         entries.workflows.push({
           status: "A",
           path: directory,
           ...(title === undefined ? {} : { title }),
         });
       }
+      continue;
+    }
+
+    // A workflow file directly in `workflows/` is its own workflow, so a new one
+    // is one line titled by its heading.
+    if (key === "workflows" && change.status === "A" && isNewWorkflowFile(change.path, before)) {
+      const title = skillTitle(change.after?.text);
+      entries.workflows.push({
+        status: "A",
+        path: change.path,
+        ...(title === undefined ? {} : { title }),
+      });
       continue;
     }
 
@@ -384,6 +431,10 @@ export function summarise(before: FileTree, after: FileTree, ctx: SummaryContext
 
   for (const requirement of ctx.requirements ?? []) {
     entries.setup.push(requirementEntry(requirement));
+  }
+
+  for (const path of ctx.kept ?? []) {
+    entries.kept.push({ path });
   }
 
   for (const path of preserved) {
@@ -405,6 +456,7 @@ export function summarise(before: FileTree, after: FileTree, ctx: SummaryContext
     "workflows",
     "skills",
     "other",
+    "kept",
     "preserved",
     "conflicts",
   ];
